@@ -211,7 +211,7 @@ function AnimatedNumber({ value, className = '' }: { value: number; className?: 
 
 /* --------------------------------------------------------------- components */
 
-function Track({ list }: { list: Stage[] }) {
+function Track({ list, live }: { list: Stage[]; live: boolean }) {
   const doneCount = list.filter((s) => s.state === 'done').length;
   const activeIdx = list.findIndex((s) => s.state === 'running');
   const fill = Math.min(1, (activeIdx >= 0 ? activeIdx + list[activeIdx].part : doneCount) / (list.length - 1));
@@ -224,7 +224,7 @@ function Track({ list }: { list: Stage[] }) {
         style={{ width: '83.34%', background: 'linear-gradient(90deg, var(--color-violet), var(--color-lavender), var(--color-orig))' }}
         initial={{ scaleX: 0 }} animate={{ scaleX: fill }} transition={{ type: 'spring', stiffness: 60, damping: 20 }}
       >
-        <span className="beam absolute -top-[3px] right-0 h-[7px] w-24 -translate-x-0" />
+        {live && <span className="beam absolute -top-[3px] right-0 h-[7px] w-24" />}
       </motion.div>
       <ol className="relative grid grid-cols-3 gap-y-6 md:grid-cols-6">
         {list.map((s, i) => {
@@ -332,7 +332,7 @@ export default function RunConsole({ run, topic, onOpen, onRetry, rewriter }: {
               <p className="mt-2 font-mono text-[10.5px] uppercase tracking-wider text-lavender/40">overall</p>
             </div>
           </div>
-          <Track list={list} />
+          <Track list={list} live={!finished} />
           <AnimatePresence>
             {quiet && (
               <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
