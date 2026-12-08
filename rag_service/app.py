@@ -1,0 +1,603 @@
+"""
+Flask API for Python RAG Service
+
+Exposes endpoints for:
+- Health check (/health, and /health/rag for retrieval)
+- Full Paper Generation (Server-Sent Events, or JSON with ?stream=false)
+- Conference search
+- Originality (plagiarism) check of a saved paper
+- Model II de-plagiarization of a saved paper (detect -> rewrite -> verify)
+- Paper library (list / read / edit / delete)
+- Project recommendations (blueprint in recommendations_api.py)
+
+Called directly by the Next.js frontend.
+"""
+
+import json
+import logging
+import os
+import queue
+import sys
+import threading
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from config.log import configure_logging
+
+# Logging must be configured before settings load, so a config error is printed
+# through the same stdout handler Render captures.
+configure_logging()
+
+from flask import Flask, Response, g, request, jsonify, send_from_directory
+from flask_cors import CORS
+
+from config.settings import settings
+from core import db, formatting, plagiarism
+from config.sections import SECTIONS_BY_KEY
+from core.auth import require_auth, resolve_mode
+from core.llm_client import get_rewriter_client
+from core.originality import run_originality_pass
+from core import conference_scraper
+from core.generation import GenerationRun
+from core.input_expansion import expand_questionnaire
+from core.rag_pipeline import get_rag_pipeline
+from recommendations_api import recommendations_bp
+
+logger = logging.getLogger("app")
+
+# Initialize Flask app
+app = Flask(__name__)
+# Explicit origin allowlist (config rejects "*"). Auth is a Bearer header, not
+# cookies, so credentialed CORS is not needed and stays off.
+CORS(app, resources={r"/*": {"origins": settings.CORS_ALLOWED_ORIGINS}}, supports_credentials=False)
+app.register_blueprint(recommendations_bp)
+
+logger.info("Python RAG service initialization (env=%s)", settings.FLASK_ENV)
+logger.info("CORS allowed origins: %s", ", ".join(settings.CORS_ALLOWED_ORIGINS))
+# Probe JWKS now so the active verification path (jwks / hs256) is in the boot log.
+resolve_mode()
+
+# Initialize RAG pipeline
+try:
+    rag_pipeline = get_rag_pipeline()
+except Exception:
+    logger.exception("Failed to initialize RAG pipeline")
+    sys.exit(1)
+
+def _pipeline_info():
+    rewriter = get_rewriter_client()
+    return {
+        'generator': {'provider': rag_pipeline.llm_client.provider, 'model': rag_pipeline.llm_client.model_name},
+        'rewriter': {'provider': rewriter.provider, 'model': rewriter.model_name},
+        'detector': {
+            'checker': plagiarism.CHECKER_VERSION,
+            'embedding_model': settings.EMBEDDING_MODEL,
+            'cross_encoder': None if settings.PLAGIARISM_CROSS_ENCODER.lower() == 'none' else settings.PLAGIARISM_CROSS_ENCODER,
+        },
+        'auto_deplagiarize': settings.AUTO_DEPLAGIARIZE,
+        'target_flagged': settings.DEPLAG_TARGET_FLAGGED,
+        'max_rounds': settings.DEPLAG_MAX_ROUNDS,
+    }
+
+
+@app.route('/health', methods=['GET'])
+def health_check():
+    return jsonify({
+        'status': 'healthy',
+        'service': 'python-rag-service',
+        'llm_provider': rag_pipeline.llm_client.provider,
+        'model': rag_pipeline.llm_client.model_name,
+        'auth_mode': resolve_mode() or 'unresolved',
+        'storage': settings.storage_mode,
+        'pipeline': _pipeline_info(),
+    }), 200
+
+
+@app.route('/config', methods=['GET'])
+def public_config():
+    """What the frontend needs to know before anything else: sign-in or guest, and the pipeline."""
+    status = rag_pipeline.rag_status()
+    return jsonify({
+        'auth': 'supabase' if settings.storage_mode == 'supabase' else 'guest',
+        'demo': rag_pipeline.llm_client.provider == 'mock',
+        'pipeline': _pipeline_info(),
+        'corpus': {
+            'chunks': status.get('chunk_count', 0),
+            'papers': (status.get('index_meta') or {}).get('pdf_count'),
+            'retrieval_live': status.get('retrieval_live', False),
+        },
+    }), 200
+
+
+@app.route('/health/rag', methods=['GET'])
+def health_rag():
+    """
+    Is retrieval actually on? Runs one real similarity search. 200 when live,
+    503 otherwise, so an uptime monitor can alert on it.
+    """
+    status = rag_pipeline.rag_status()
+    return jsonify(status), 200 if status['retrieval_live'] else 503
+
+
+# ------------------------------------------------------------------ frontend
+# On Render the Next.js static export (frontend/out) is built into the same
+# service and served from here, so the browser talks to one origin: no API URL
+# to wire up and no CORS. API routes are registered explicitly and win over the
+# catch-all below; pages use trailing slashes (/studio/, /paper/?id=...).
+FRONTEND_DIST = Path(os.environ.get('FRONTEND_DIST') or Path(__file__).resolve().parent.parent / 'frontend' / 'out')
+SERVE_FRONTEND = (FRONTEND_DIST / 'index.html').is_file()
+logger.info("Frontend: %s", f"serving {FRONTEND_DIST}" if SERVE_FRONTEND else "not built (API only)")
+
+
+@app.route('/', methods=['GET'])
+def root():
+    if SERVE_FRONTEND:
+        return send_from_directory(FRONTEND_DIST, 'index.html')
+    return jsonify({'status': 'running', 'message': 'Kraper RAG Service'}), 200
+
+
+@app.route('/<path:path>', methods=['GET'])
+def frontend_files(path):
+    if not SERVE_FRONTEND:
+        return jsonify({'error': 'NotFound', 'message': 'Not found'}), 404
+    target = (FRONTEND_DIST / path).resolve()
+    if FRONTEND_DIST.resolve() not in target.parents and target != FRONTEND_DIST.resolve():
+        return jsonify({'error': 'NotFound', 'message': 'Not found'}), 404
+    if target.is_dir() and (target / 'index.html').is_file():
+        return send_from_directory(target, 'index.html')
+    if target.is_file():
+        resp = send_from_directory(FRONTEND_DIST, path)
+        if path.startswith('_next/static/'):
+            resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        return resp
+    if (FRONTEND_DIST / f'{path}.html').is_file():
+        return send_from_directory(FRONTEND_DIST, f'{path}.html')
+    # Next 16 segment prefetches ask for a/__next.a.__PAGE__.txt; the export writes a/__next.a/__PAGE__.txt.
+    segment = path[:-len('.__PAGE__.txt')] + '/__PAGE__.txt' if path.endswith('.__PAGE__.txt') else None
+    if segment and (FRONTEND_DIST / segment).is_file():
+        return send_from_directory(FRONTEND_DIST, segment)
+    return send_from_directory(FRONTEND_DIST, '404.html'), 404
+
+
+@app.route('/expand', methods=['POST'])
+def expand():
+    """
+    Expand the 3-step questionnaire into the structured fields the section
+    prompts use, so the user can review/edit them before generating.
+    Returns: { fields: {...}, removed: [{field, sentence, unsupported}] }
+    """
+    try:
+        answers = request.get_json()
+        if not answers or not answers.get('research_topic'):
+            return jsonify({'error': 'InvalidRequest', 'message': 'Missing research_topic'}), 400
+
+        logger.info("Received expansion request for: %s", answers.get('research_topic'))
+        return jsonify(expand_questionnaire(answers)), 200
+
+    except Exception as e:
+        logger.exception("Error in /expand: %s", e)
+        return jsonify({'error': 'ExpansionError', 'message': str(e)}), 500
+
+
+@app.route('/generate', methods=['POST'])
+@require_auth
+def generate_paper():
+    """
+    Generate FULL research paper endpoint. Requires a Supabase access token.
+
+    Accepts the 3-step form answers plus an optional `expanded` object (the
+    reviewed output of /expand). Without it, expansion runs here first. The
+    legacy 29-field payload is still accepted and used as-is.
+
+    Default response is a Server-Sent Events stream (see core/generation.py):
+      event: start  -> {paper_id, total}
+      (message)     -> {section_key, status, completed, total, heading, content|error}
+                       one per completed section
+      event: done   -> the legacy JSON result + {paper_id, status, failed_sections}
+      event: error  -> {error, message, paper_id}
+    ?stream=false returns the legacy JSON body instead, once everything is done.
+
+    Every section is saved as soon as it completes; the run keeps going (and
+    saving) even if the client disconnects.
+    """
+    user_id = g.user_id
+    stream = request.args.get('stream', 'true').lower() not in ('false', '0', 'no')
+    questionnaire = request.get_json(silent=True)
+
+    if not questionnaire or 'domain' not in questionnaire:
+        return jsonify({
+            'error': 'InvalidRequest',
+            'message': 'Missing domain or questionnaire data'
+        }), 400
+
+    if not db.check_quota(user_id, 'full_paper'):
+        return jsonify({
+            'error': 'QuotaExceeded',
+            'message': 'You have used all paper generations in your plan for this month.'
+        }), 429
+
+    try:
+        paper_id = db.create_paper(user_id, questionnaire)
+    except db.PaperLimitError as e:
+        return jsonify({'error': 'PaperLimitReached', 'message': str(e)}), 429
+
+    logger.info("Received paper generation request for: %s (paper %s, stream=%s)",
+                questionnaire.get('research_topic'), paper_id, stream)
+
+    run = GenerationRun(rag_pipeline, user_id, paper_id, questionnaire).start()
+
+    if not stream:
+        return _generation_json(run)
+
+    return Response(
+        _generation_sse(run),
+        mimetype='text/event-stream',
+        headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'},
+    )
+
+
+def _generation_sse(run):
+    for item in run.iter_events(heartbeat=15):
+        if item is None:
+            yield ': keepalive\n\n'
+            continue
+        name, data = item
+        payload = json.dumps(data)
+        # Section progress uses the default "message" event so a plain
+        # EventSource.onmessage handler sees it; the rest are named.
+        if name == 'section':
+            yield f'data: {payload}\n\n'
+        else:
+            yield f'event: {name}\ndata: {payload}\n\n'
+
+
+def _generation_json(run):
+    """The pre-streaming response shape, for ?stream=false."""
+    for name, data in run.iter_events():
+        if name == 'error':
+            return jsonify(data), 500
+        if name == 'done':
+            if data['failed_sections']:
+                return jsonify({
+                    'error': 'GenerationError',
+                    'message': f"{len(data['failed_sections'])} section(s) failed: "
+                               f"{', '.join(data['failed_sections'])}. Completed sections were saved.",
+                    'paper_id': data['paper_id'],
+                    'failed_sections': data['failed_sections'],
+                }), 500
+            return jsonify(data), 200
+
+
+@app.route('/papers/<paper_id>/format', methods=['POST'])
+@require_auth
+def format_paper(paper_id):
+    """
+    Render a saved paper to LaTeX on the server (the single source of truth).
+
+    Body (optional): {"mode": "IEEE"}; defaults to the paper's formatting_mode.
+    Returns {latex, mode, figures: [{latex_path, file_name, url}], warnings, stats}.
+    Each section's fragment is also stored in paper_sections.latex_content.
+    No docx_url/pdf_url yet: producing those needs a TeX toolchain on the server.
+    """
+    try:
+        uuid.UUID(paper_id)
+    except ValueError:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+
+    try:
+        bundle = db.load_paper_bundle(g.user_id, paper_id)
+    except db.PaperNotFound:
+        # Same answer for "missing" and "someone else's": no existence leak.
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+
+    body = request.get_json(silent=True) or {}
+    mode = str(body.get('mode') or bundle['paper'].get('formatting_mode') or 'IEEE').upper()
+    try:
+        template = formatting.get_template(mode)
+    except formatting.UnsupportedFormat as e:
+        return jsonify({'error': 'FormatNotSupported', 'message': str(e),
+                        'supported': list(formatting.TEMPLATES)}), 501
+    except ValueError as e:
+        return jsonify({'error': 'InvalidRequest', 'message': str(e)}), 400
+
+    rendered = template.render(formatting.PaperBundle(**bundle))
+
+    # Persist per-section LaTeX only where it changed: every change to
+    # latex_content bumps the section's version history.
+    stored = {s['section_key']: s.get('latex_content') for s in bundle['sections']}
+    for key, fragment in rendered.sections.items():
+        if key in stored and stored[key] != fragment:
+            db.update_section_latex(g.user_id, paper_id, key, fragment)
+
+    figures = []
+    for fig in rendered.figures:
+        try:
+            url = db.signed_asset_url(g.user_id, fig['storage_path'])
+        except Exception as e:
+            logger.warning("No signed URL for asset %s: %s", fig['asset_id'], e)
+            url = None
+        figures.append({'latex_path': fig['latex_path'], 'file_name': fig['file_name'], 'url': url})
+
+    return jsonify({
+        'latex': rendered.latex,
+        'mode': mode,
+        'figures': figures,
+        'warnings': rendered.warnings,
+        'stats': rendered.stats,
+    }), 200
+
+
+def _elapsed_ms(start):
+    return int((time.monotonic() - start) * 1000)
+
+
+def _valid_paper_id(paper_id):
+    try:
+        uuid.UUID(paper_id)
+        return True
+    except ValueError:
+        return False
+
+
+@app.route('/papers/<paper_id>/plagiarism', methods=['POST'])
+@require_auth
+def check_plagiarism(paper_id):
+    """
+    Run the originality check on the saved paper (core/plagiarism.py) and store
+    the report. Checks what is saved in paper_sections, so edits saved since
+    generation are what gets checked. Returns the report.
+    """
+    if not _valid_paper_id(paper_id):
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    try:
+        bundle = db.load_paper_bundle(g.user_id, paper_id)
+        metadata = db.generation_metadata(g.user_id, paper_id)
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+
+    if not any((s.get('content') or '').strip() for s in bundle['sections']):
+        return jsonify({'error': 'NothingToCheck', 'message': 'This paper has no generated text yet.'}), 400
+
+    started = time.monotonic()
+    try:
+        report = plagiarism.get_checker(rag_pipeline).check(
+            bundle['sections'], bundle['references'], metadata.get('literature') or [])
+    except Exception as e:
+        logger.exception("Plagiarism check of paper %s failed", paper_id)
+        db.log_generation_event(g.user_id, paper_id, 'plagiarism_check', None, None, None,
+                                None, None, _elapsed_ms(started), False, str(e))
+        return jsonify({'error': 'CheckFailed', 'message': 'The originality check failed.'}), 500
+
+    db.log_generation_event(g.user_id, paper_id, 'plagiarism_check', None, None, None,
+                            None, None, _elapsed_ms(started), True, None)
+    try:
+        db.insert_plagiarism_report(g.user_id, paper_id, report)
+    except Exception as e:
+        # The report is still returned; it just won't be there after a reload.
+        logger.warning("Could not save plagiarism report for paper %s: %s", paper_id, e)
+        report['notes'].append('This report could not be saved and will not be shown after a reload.')
+    logger.info("Paper %s originality: %s", paper_id, report['summary'])
+    return jsonify(report), 200
+
+
+@app.route('/papers/<paper_id>/plagiarism', methods=['GET'])
+@require_auth
+def latest_plagiarism(paper_id):
+    """The newest stored originality report, or 404 if the paper was never checked."""
+    if not _valid_paper_id(paper_id):
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    try:
+        report = db.latest_plagiarism_report(g.user_id, paper_id)
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    except Exception as e:
+        logger.warning("Could not read plagiarism report for paper %s: %s", paper_id, e)
+        report = None
+    if report is None:
+        return jsonify({'error': 'NoReport', 'message': 'No originality check has been run yet.'}), 404
+    return jsonify(report), 200
+
+
+# ---------------------------------------------------------------- library
+
+@app.route('/papers', methods=['GET'])
+@require_auth
+def list_papers():
+    return jsonify({'papers': db.list_papers(g.user_id)}), 200
+
+
+@app.route('/papers/<paper_id>', methods=['GET'])
+@require_auth
+def get_paper(paper_id):
+    """Everything the workspace shows: paper, authors, sections, references, latest report, metadata."""
+    if not _valid_paper_id(paper_id):
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    try:
+        bundle = db.load_paper_bundle(g.user_id, paper_id)
+        paper = db.get_paper_row(g.user_id, paper_id)
+        metadata = db.generation_metadata(g.user_id, paper_id)
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    try:
+        report = db.latest_plagiarism_report(g.user_id, paper_id)
+    except Exception as e:
+        logger.warning("Could not read plagiarism report for paper %s: %s", paper_id, e)
+        report = None
+    return jsonify({
+        'paper': {**bundle['paper'], **paper},
+        'authors': bundle['authors'],
+        'sections': [{k: s.get(k) for k in ('section_key', 'heading', 'display_order', 'content', 'status')}
+                     for s in bundle['sections']],
+        'references': bundle['references'],
+        'metadata': {k: v for k, v in metadata.items() if k != 'literature'},
+        'report': report,
+    }), 200
+
+
+@app.route('/papers/<paper_id>', methods=['DELETE'])
+@require_auth
+def delete_paper(paper_id):
+    if not _valid_paper_id(paper_id):
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    try:
+        db.delete_paper(g.user_id, paper_id)
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    return jsonify({'deleted': paper_id}), 200
+
+
+@app.route('/papers/<paper_id>/sections/<section_key>', methods=['PUT'])
+@require_auth
+def update_section(paper_id, section_key):
+    """Save the user's edit of one section. Body: {"content": "..."}"""
+    if not _valid_paper_id(paper_id) or section_key not in SECTIONS_BY_KEY:
+        return jsonify({'error': 'NotFound', 'message': 'Section not found'}), 404
+    body = request.get_json(silent=True) or {}
+    content = body.get('content')
+    if not isinstance(content, str) or len(content) > 60000:
+        return jsonify({'error': 'InvalidRequest', 'message': 'content must be a string under 60k characters'}), 400
+    try:
+        db.update_section_content(g.user_id, paper_id, section_key, content, status='edited')
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    return jsonify({'section_key': section_key, 'content': content, 'status': 'edited'}), 200
+
+
+@app.route('/papers/<paper_id>/deplagiarize', methods=['POST'])
+@require_auth
+def deplagiarize_paper(paper_id):
+    """
+    Run Model II on the saved paper: detect -> rewrite -> verify -> re-check.
+    Server-Sent Events by default:
+      event: originality -> {phase, ...}   (detecting, detected, planned, rewrote, verifying, verified)
+      event: done        -> {originality, deplagiarization, report, sections}
+      event: error       -> {error, message}
+    ?stream=false returns the done payload as JSON.
+    """
+    if not _valid_paper_id(paper_id):
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    try:
+        bundle = db.load_paper_bundle(g.user_id, paper_id)
+        metadata = db.generation_metadata(g.user_id, paper_id)
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+
+    sections = [{'section_key': s['section_key'], 'heading': s['heading'], 'content': s['content']}
+                for s in bundle['sections']
+                if (s.get('content') or '').strip() and s['section_key'] not in plagiarism.SKIP_SECTIONS]
+    if not sections:
+        return jsonify({'error': 'NothingToCheck', 'message': 'This paper has no generated text yet.'}), 400
+
+    user_id = g.user_id
+    events = queue.Queue()
+
+    def work():
+        try:
+            out = run_originality_pass(
+                rag_pipeline, user_id, paper_id, sections, bundle['references'],
+                metadata.get('literature') or [],
+                emit=lambda phase, data: events.put(('originality', {'phase': phase, **data})),
+                deplagiarize=True,
+            )
+            events.put(('done', out))
+        except Exception as e:
+            logger.exception("De-plagiarization of paper %s failed", paper_id)
+            events.put(('error', {'error': 'DeplagiarizeFailed', 'message': str(e)}))
+
+    threading.Thread(target=work, name=f'deplag-{paper_id[:8]}', daemon=True).start()
+
+    if request.args.get('stream', 'true').lower() in ('false', '0', 'no'):
+        while True:
+            name, data = events.get()
+            if name == 'done':
+                return jsonify(data), 200
+            if name == 'error':
+                return jsonify(data), 500
+
+    def stream():
+        while True:
+            try:
+                name, data = events.get(timeout=15)
+            except queue.Empty:
+                yield ': keepalive\n\n'
+                continue
+            yield f'event: {name}\ndata: {json.dumps(data)}\n\n'
+            if name in ('done', 'error'):
+                return
+
+    return Response(stream(), mimetype='text/event-stream',
+                    headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
+
+
+CONFERENCE_CACHE_TTL = timedelta(hours=24)
+CONFERENCE_MIN_REFRESH = timedelta(minutes=10)     # floor for a forced refresh
+
+
+@app.route('/conferences', methods=['POST'])
+@require_auth
+def get_conferences():
+    """
+    Cache refresh + read for the conference finder. Requires a Supabase token.
+    Body: {"domain": "computer vision", "refresh": false}
+
+    The frontend reads public.conferences directly from Supabase; it calls this
+    only when a topic has no rows or they are stale. Real sources only
+    (core/conference_scraper.py); if none can be reached the answer is an empty
+    list with status "unavailable" and the per-source reasons.
+    """
+    body = request.get_json(silent=True) or {}
+    domain = str(body.get('domain') or '').strip()
+    query = conference_scraper.normalize_query(domain)
+    if not query:
+        return jsonify({'status': 'error', 'message': 'Missing domain'}), 400
+
+    now = datetime.now(timezone.utc)
+    last = db.conferences_fetched_at(query)
+    age = now - last if last else None
+    stale = age is None or age > CONFERENCE_CACHE_TTL
+    forced = bool(body.get('refresh')) and (age is None or age > CONFERENCE_MIN_REFRESH)
+    if not (stale or forced):
+        rows = db.list_conferences(query, now.date())
+        return jsonify({'status': 'cached', 'refreshed': False, 'fetched_at': last.isoformat(),
+                        'count': len(rows), 'data': rows}), 200
+
+    started = time.monotonic()
+    try:
+        result = conference_scraper.find_conferences(domain, today=now.date(), relevance=rag_pipeline.relevance)
+    except Exception as e:
+        logger.exception("Conference refresh for %r failed", query)
+        db.log_generation_event(g.user_id, None, 'conference_search', None, None, None,
+                                None, None, _elapsed_ms(started), False, str(e))
+        return jsonify({'status': 'error', 'message': 'Conference refresh failed', 'data': []}), 500
+
+    db.log_generation_event(g.user_id, None, 'conference_search', None, None, None,
+                            None, None, _elapsed_ms(started), result.status != 'unavailable',
+                            None if result.status != 'unavailable' else 'all conference sources failed')
+
+    if result.status == 'unavailable':
+        return jsonify({
+            'status': 'unavailable',
+            'message': 'No conference source could be reached. Nothing is shown rather than guessed.',
+            'sources': result.sources, 'count': 0, 'data': [],
+        }), 503
+
+    rows_out = [conference_scraper.to_row(v, domain, query) for v in result.venues]
+    db.upsert_conferences(rows_out)
+    db.untag_conferences(query, {r['external_id'] for r in rows_out})
+    rows = db.list_conferences(query, now.date())
+    return jsonify({
+        'status': result.status, 'refreshed': True, 'sources': result.sources,
+        'dropped': {'expired': result.dropped_expired, 'journals': result.dropped_journals,
+                    'off_topic': result.dropped_off_topic},
+        'count': len(rows), 'data': rows,
+    }), 200
+
+
+if __name__ == '__main__':
+    app.run(
+        host=settings.FLASK_HOST,
+        port=settings.FLASK_PORT,
+        debug=(settings.FLASK_ENV == 'development')
+    )

@@ -1,0 +1,9 @@
+{
+  "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+  "chunk_size": 1000,
+  "chunk_overlap": 200,
+  "chunk_count": 5703,
+  "pdf_count": 82,
+  "titled_chunks": 5703,
+  "built_at": "2026-09-23T18:55:09+00:00"
+}

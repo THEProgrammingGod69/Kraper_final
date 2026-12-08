@@ -1,0 +1,84 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+#
+# One web service runs everything: the Flask API (Model I generator, Model II
+# de-plagiarizer, detector) and the Next.js frontend, which is built as a
+# static export during the build and served by Flask from the same origin.
+# One URL, no CORS, no API address to wire up, one free instance.
+#
+# Deploy: https://render.com/deploy?repo=<your GitHub repo URL>
+# Render then asks for the values marked `sync: false`. Only FASTROUTER_API_KEY
+# is required; leave the rest blank to run in guest mode.
+
+services:
+  - type: web
+    name: kraper
+    runtime: python
+    region: oregon
+    plan: free
+    healthCheckPath: /health
+    # 1. Python deps, 2. pre-download the MiniLM embedding model (~90MB) so cold
+    # starts skip it, 3. build the frontend into frontend/out.
+    buildCommand: >-
+      pip install -r rag_service/requirements.txt &&
+      python rag_service/core/embeddings.py &&
+      cd frontend && npm ci --no-audit --no-fund &&
+      NEXT_PUBLIC_API_URL=same-origin
+      NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-$SUPABASE_URL}"
+      npm run build
+    # gthread: /generate and /deplagiarize stream for a minute or two; sync
+    # workers would block other requests and be killed at the timeout.
+    startCommand: cd rag_service && gunicorn app:app --bind 0.0.0.0:$PORT --worker-class gthread --workers 1 --threads 8 --timeout 300
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: NODE_VERSION
+        value: "22"
+      - key: FLASK_ENV
+        value: production
+
+      # ---- Model I: the generator (Llama on FastRouter) --------------------
+      - key: LLM_PROVIDER
+        value: fastrouter
+      - key: MODEL_NAME
+        value: meta-llama/llama-3.1-8b-instant
+      - key: FASTROUTER_API_KEY
+        sync: false            # REQUIRED
+
+      # ---- Model II: the de-plagiarizer ------------------------------------
+      # Defaults to Model I's provider, key and model. For better rewrites,
+      # point it at a larger Llama (any model id from your FastRouter dashboard;
+      # same key), or another provider with DEPLAG_PROVIDER +
+      # DEPLAG_API_KEY (groq | openai | openrouter | together).
+      - key: DEPLAG_MODEL
+        sync: false            # optional
+      - key: AUTO_DEPLAGIARIZE
+        value: "true"
+      - key: DEPLAG_TARGET_FLAGGED
+        value: "2"
+      - key: DEPLAG_MAX_ROUNDS
+        value: "2"
+
+      # ---- Detector --------------------------------------------------------
+      # The paraphrase cross-encoder needs more RAM than the free plan's 512MB leaves.
+      # On a paid plan, remove this line and add `&& python rag_service/core/plagiarism.py download`
+      # to the build to turn the third detection layer on.
+      - key: PLAGIARISM_CROSS_ENCODER
+        value: none
+
+      # ---- Storage (optional) ----------------------------------------------
+      # Blank = guest mode: papers are stored on the instance's disk, keyed by
+      # browser. Render's free disk is wiped on every restart and deploy, so for
+      # papers that last, create a Supabase project, apply supabase/migrations and
+      # fill these in (accounts and sign-in switch on automatically).
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        sync: false            # the project's publishable (anon) key, for sign-in
+
+      # ---- Citations (optional, recommended) -------------------------------
+      - key: CONTACT_EMAIL
+        sync: false            # sent to OpenAlex / Crossref for their polite pool
+      - key: OPENALEX_API_KEY
+        sync: false            # free key from openalex.org

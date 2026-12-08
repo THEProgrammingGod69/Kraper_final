@@ -1,0 +1,65 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Environment variables
+.env
+
+# FAISS index is committed (~14MB, built by rag_service/core/ingest.py).
+# fastembed model cache: downloaded at build time, never committed.
+/rag_service/data/fastembed_cache/
+# Similarity-check sentence index: built at deploy time by
+# `python core/plagiarism.py build-index`, never committed.
+/rag_service/data/plagiarism_index/
+/rag_service/data/plagiarism_index.tmp/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Guest-mode paper store (runtime data)
+/rag_service/data/local_store/
+
+# Next.js
+/frontend/.next/
+/frontend/out/
+.env*.local
+
+# Local agent/editor config
+.claude/
+
+# Duplicate archive of data/pdfs (not read by the code)
+/rag_service/data/pdfs/*.zip

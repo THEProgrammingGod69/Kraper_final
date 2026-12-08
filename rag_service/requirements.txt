@@ -1,0 +1,38 @@
+# Python RAG Service Dependencies
+# Install with: pip install -r requirements.txt
+# Target runtime: Python 3.11 (see render.yaml). Every package is pinned exactly.
+
+# Web Framework
+flask==3.1.3
+flask-cors==6.0.5
+gunicorn==26.2.0
+
+# Configuration
+pydantic-settings==2.15.0
+python-dotenv==1.2.3
+
+# LangChain (vector store wrapper, PDF loader, text splitter)
+langchain-community==0.4.2
+langchain-text-splitters==1.1.2
+
+# Vector Store & Embeddings
+# fastembed runs all-MiniLM-L6-v2 on ONNX Runtime (~150MB) instead of torch (~2GB).
+faiss-cpu==1.15.1
+fastembed==0.8.1
+
+# PDF Processing
+pypdf==6.19.0
+pdfplumber==0.11.10
+
+# LLM Client (OpenAI-compatible API, used for FastRouter)
+openai==3.19.0
+httpx==0.28.1
+tenacity==9.1.4
+
+# Supabase (service-role DB access + verifying user JWTs)
+supabase==2.31.0
+PyJWT[crypto]==2.14.0
+
+# Web Scraping (for conferences)
+requests==2.34.2
+beautifulsoup4==4.15.0

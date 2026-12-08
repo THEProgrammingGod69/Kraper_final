@@ -1,0 +1,2372 @@
+{
+  "1_cotrain.pdf": {
+    "title": "Combining Labeled and Unlabeled Data with Co-Training",
+    "authors": [
+      [
+        "Avrim",
+        "Blum"
+      ],
+      [
+        "Tom",
+        "Mitchell"
+      ]
+    ],
+    "venue": "Proceedings of the eleventh annual conference on Computational learning theory",
+    "volume": null,
+    "issue": null,
+    "pages": "92–100",
+    "year": 1998,
+    "doi": "10.1145/279943.279962",
+    "url": "https://doi.org/10.1145/279943.279962",
+    "provider": "crossref",
+    "resolved_title": "Combining labeled and unlabeled data with co-training",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://dl.acm.org/doi/10.1145/279943.279962",
+    "checked_at": "2026-09-24T02:44:32+00:00",
+    "verified_at": "2026-09-24T02:44:32+00:00"
+  },
+  "2_Conditional_Random_Fields.pdf": {
+    "title": "Conditional Random Fields: Probabilistic Models for Segmenting and Labeling Sequence Data",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:44:33+00:00"
+  },
+  "3_crf-tutorial.pdf": {
+    "title": "An Introduction to Conditional Random Fields for Relational Learning",
+    "authors": [
+      [
+        "Charles",
+        "Sutton"
+      ],
+      [
+        "Andrew",
+        "McCallum"
+      ]
+    ],
+    "venue": "Introduction to Statistical Relational Learning",
+    "volume": null,
+    "issue": null,
+    "pages": "93–128",
+    "year": 2007,
+    "doi": "10.7551/mitpress/7432.003.0006",
+    "url": "https://doi.org/10.7551/mitpress/7432.003.0006",
+    "provider": "crossref",
+    "resolved_title": "An Introduction to Conditional Random Fields for Relational Learning",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://direct.mit.edu/books/book/3811/chapter/125069/An-Introduction-to-Conditional-Random-Fields-for",
+    "checked_at": "2026-09-24T02:44:35+00:00",
+    "verified_at": "2026-09-24T02:44:35+00:00"
+  },
+  "4_Text.pdf": {
+    "title": "Text Classification from Labeled and Unlabeled Documents using EM",
+    "authors": [
+      [
+        "Kamal",
+        "Nigam"
+      ],
+      [
+        "Andrew Kachites",
+        "Mccallum"
+      ],
+      [
+        "Sebastian",
+        "Thrun"
+      ],
+      [
+        "Tom",
+        "Mitchell"
+      ]
+    ],
+    "venue": "Machine Learning",
+    "volume": "39",
+    "issue": "2-3",
+    "pages": "103–134",
+    "year": 2000,
+    "doi": "10.1023/a:1007692713085",
+    "url": "https://doi.org/10.1023/a:1007692713085",
+    "provider": "crossref",
+    "resolved_title": "Text Classification from Labeled and Unlabeled Documents using EM",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://link.springer.com/10.1023/A:1007692713085",
+    "checked_at": "2026-09-24T02:44:37+00:00",
+    "verified_at": "2026-09-24T02:44:37+00:00"
+  },
+  "5_bayes-with-tears.pdf": {
+    "title": "Bayesian Inference with Tears: A Tutorial Workbook for Natural Language Researchers",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:44:38+00:00"
+  },
+  "6_Why.pdf": {
+    "title": "\"Why Should I Trust You?\": Explaining the Predictions of Any Classifier",
+    "authors": [
+      [
+        "Marco Tulio",
+        "Ribeiro"
+      ],
+      [
+        "Sameer",
+        "Singh"
+      ],
+      [
+        "Carlos",
+        "Guestrin"
+      ]
+    ],
+    "venue": "Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining",
+    "volume": null,
+    "issue": null,
+    "pages": "1135–1144",
+    "year": 2016,
+    "doi": "10.1145/2939672.2939778",
+    "url": "https://doi.org/10.1145/2939672.2939778",
+    "provider": "crossref",
+    "resolved_title": "\"Why Should I Trust You?\"",
+    "verified": true,
+    "method": "doi printed in pdf",
+    "note": "doi.org HTTP 302 -> https://dl.acm.org/doi/10.1145/2939672.2939778",
+    "checked_at": "2026-09-24T02:44:39+00:00",
+    "verified_at": "2026-09-24T02:44:39+00:00"
+  },
+  "7_Beyond.pdf": {
+    "title": "Beyond Accuracy: Behavioral Testing of NLP Models with CheckList",
+    "authors": [
+      [
+        "Marco Tulio",
+        "Ribeiro"
+      ],
+      [
+        "Tongshuang",
+        "Wu"
+      ],
+      [
+        "Carlos",
+        "Guestrin"
+      ],
+      [
+        "Sameer",
+        "Singh"
+      ]
+    ],
+    "venue": "Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics",
+    "volume": null,
+    "issue": null,
+    "pages": "4902–4912",
+    "year": 2020,
+    "doi": "10.18653/v1/2020.acl-main.442",
+    "url": "https://doi.org/10.18653/v1/2020.acl-main.442",
+    "provider": "crossref",
+    "resolved_title": "Beyond Accuracy: Behavioral Testing of NLP Models with CheckList",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://www.aclweb.org/anthology/2020.acl-main.442",
+    "checked_at": "2026-09-24T02:44:40+00:00",
+    "verified_at": "2026-09-24T02:44:40+00:00"
+  },
+  "8_dynamic-pooling-and-unfolding-recursive-autoencoders-for-paraphrase-detection.pdf": {
+    "title": "Dynamic Pooling and Unfolding Recursive Autoencoders for Paraphrase Detection",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:44:41+00:00"
+  },
+  "9_collobert11a.pdf": {
+    "title": "Natural Language Processing (Almost) from Scratch",
+    "authors": [
+      [
+        "Ronan",
+        "Collobert"
+      ],
+      [
+        "Jason",
+        "Weston"
+      ],
+      [
+        "Leon",
+        "Bottou"
+      ],
+      [
+        "Michael",
+        "Karlen"
+      ],
+      [
+        "Koray",
+        "Kavukcuoglu"
+      ],
+      [
+        "Pavel",
+        "Kuksa"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2011,
+    "doi": "10.48550/arxiv.1103.0398",
+    "url": "https://doi.org/10.48550/arxiv.1103.0398",
+    "provider": "datacite",
+    "resolved_title": "Natural Language Processing (almost) from Scratch",
+    "verified": true,
+    "method": "datacite arxiv title search",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1103.0398",
+    "checked_at": "2026-09-24T02:44:42+00:00",
+    "verified_at": "2026-09-24T02:44:42+00:00"
+  },
+  "10_RNTN.pdf": {
+    "title": "Recursive Deep Models for Semantic Compositionality Over a Sentiment Treebank",
+    "authors": [
+      [
+        "Richard",
+        "Socher"
+      ],
+      [
+        "Alex",
+        "Perelygin"
+      ],
+      [
+        "Jean",
+        "Wu"
+      ],
+      [
+        "Jason",
+        "Chuang"
+      ],
+      [
+        "Christopher D.",
+        "Manning"
+      ],
+      [
+        "Andrew",
+        "Ng"
+      ],
+      [
+        "Christopher",
+        "Potts"
+      ]
+    ],
+    "venue": "Proceedings of the 2013 Conference on Empirical Methods in Natural Language Processing",
+    "volume": null,
+    "issue": null,
+    "pages": "1631–1642",
+    "year": 2013,
+    "doi": "10.18653/v1/d13-1170",
+    "url": "https://doi.org/10.18653/v1/d13-1170",
+    "provider": "crossref",
+    "resolved_title": "Recursive Deep Models for Semantic Compositionality Over a Sentiment Treebank",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://aclanthology.org/D13-1170",
+    "checked_at": "2026-09-24T02:44:43+00:00",
+    "verified_at": "2026-09-24T02:44:43+00:00"
+  },
+  "11_character-level-convolutional-networks-for-text-classification.pdf": {
+    "title": "Character-level Convolutional Networks for Text Classification",
+    "authors": [
+      [
+        "Xiang",
+        "Zhang"
+      ],
+      [
+        "Junbo",
+        "Zhao"
+      ],
+      [
+        "Yann",
+        "LeCun"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2015,
+    "doi": "10.48550/arxiv.1509.01626",
+    "url": "https://doi.org/10.48550/arxiv.1509.01626",
+    "provider": "datacite",
+    "resolved_title": "Character-level Convolutional Networks for Text Classification",
+    "verified": true,
+    "method": "datacite arxiv title search",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1509.01626",
+    "checked_at": "2026-09-24T02:44:46+00:00",
+    "verified_at": "2026-09-24T02:44:46+00:00"
+  },
+  "12_Convo.pdf": {
+    "title": "Convolutional Neural Networks for Sentence Classification",
+    "authors": [
+      [
+        "Yoon",
+        "Kim"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2014,
+    "doi": "10.48550/arxiv.1408.5882",
+    "url": "https://doi.org/10.48550/arxiv.1408.5882",
+    "provider": "datacite",
+    "resolved_title": "Convolutional Neural Networks for Sentence Classification",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1408.5882",
+    "checked_at": "2026-09-24T02:44:46+00:00",
+    "verified_at": "2026-09-24T02:44:46+00:00"
+  },
+  "13_Understanding LSTM Networks -- colahs blog.pdf": {
+    "title": "Understanding LSTM Networks",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:44:47+00:00"
+  },
+  "14_Deep contextualized word representations.pdf": {
+    "title": "Deep Contextualized Word Representations",
+    "authors": [
+      [
+        "Matthew E.",
+        "Peters"
+      ],
+      [
+        "Mark",
+        "Neumann"
+      ],
+      [
+        "Mohit",
+        "Iyyer"
+      ],
+      [
+        "Matt",
+        "Gardner"
+      ],
+      [
+        "Christopher",
+        "Clark"
+      ],
+      [
+        "Kenton",
+        "Lee"
+      ],
+      [
+        "Luke",
+        "Zettlemoyer"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2018,
+    "doi": "10.48550/arxiv.1802.05365",
+    "url": "https://doi.org/10.48550/arxiv.1802.05365",
+    "provider": "datacite",
+    "resolved_title": "Deep contextualized word representations",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1802.05365",
+    "checked_at": "2026-09-24T02:44:48+00:00",
+    "verified_at": "2026-09-24T02:44:48+00:00"
+  },
+  "15_Bert.pdf": {
+    "title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+    "authors": [
+      [
+        "Jacob",
+        "Devlin"
+      ],
+      [
+        "Ming-Wei",
+        "Chang"
+      ],
+      [
+        "Kenton",
+        "Lee"
+      ],
+      [
+        "Kristina",
+        "Toutanova"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2018,
+    "doi": "10.48550/arxiv.1810.04805",
+    "url": "https://doi.org/10.48550/arxiv.1810.04805",
+    "provider": "datacite",
+    "resolved_title": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1810.04805",
+    "checked_at": "2026-09-24T02:44:49+00:00",
+    "verified_at": "2026-09-24T02:44:49+00:00"
+  },
+  "16_Roberta.pdf": {
+    "title": "RoBERTa: A Robustly Optimized BERT Pretraining Approach",
+    "authors": [
+      [
+        "Yinhan",
+        "Liu"
+      ],
+      [
+        "Myle",
+        "Ott"
+      ],
+      [
+        "Naman",
+        "Goyal"
+      ],
+      [
+        "Jingfei",
+        "Du"
+      ],
+      [
+        "Mandar",
+        "Joshi"
+      ],
+      [
+        "Danqi",
+        "Chen"
+      ],
+      [
+        "Omer",
+        "Levy"
+      ],
+      [
+        "Mike",
+        "Lewis"
+      ],
+      [
+        "Luke",
+        "Zettlemoyer"
+      ],
+      [
+        "Veselin",
+        "Stoyanov"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2019,
+    "doi": "10.48550/arxiv.1907.11692",
+    "url": "https://doi.org/10.48550/arxiv.1907.11692",
+    "provider": "datacite",
+    "resolved_title": "RoBERTa: A Robustly Optimized BERT Pretraining Approach",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1907.11692",
+    "checked_at": "2026-09-24T02:44:49+00:00",
+    "verified_at": "2026-09-24T02:44:49+00:00"
+  },
+  "17_Class.pdf": {
+    "title": "Class-Based n-gram Models of Natural Language",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:44:51+00:00"
+  },
+  "18_Efficient Estimation of Word Representations in.pdf": {
+    "title": "Efficient Estimation of Word Representations in Vector Space",
+    "authors": [
+      [
+        "Tomas",
+        "Mikolov"
+      ],
+      [
+        "Kai",
+        "Chen"
+      ],
+      [
+        "Greg",
+        "Corrado"
+      ],
+      [
+        "Jeffrey",
+        "Dean"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2013,
+    "doi": "10.48550/arxiv.1301.3781",
+    "url": "https://doi.org/10.48550/arxiv.1301.3781",
+    "provider": "datacite",
+    "resolved_title": "Efficient Estimation of Word Representations in Vector Space",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1301.3781",
+    "checked_at": "2026-09-24T02:44:51+00:00",
+    "verified_at": "2026-09-24T02:44:51+00:00"
+  },
+  "19_distributed-representations-of-words-and-phrases-and-their-compositionality.pdf": {
+    "title": "Distributed Representations of Words and Phrases and their Compositionality",
+    "authors": [
+      [
+        "Tomas",
+        "Mikolov"
+      ],
+      [
+        "Ilya",
+        "Sutskever"
+      ],
+      [
+        "Kai",
+        "Chen"
+      ],
+      [
+        "Greg",
+        "Corrado"
+      ],
+      [
+        "Jeffrey",
+        "Dean"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2013,
+    "doi": "10.48550/arxiv.1310.4546",
+    "url": "https://doi.org/10.48550/arxiv.1310.4546",
+    "provider": "datacite",
+    "resolved_title": "Distributed Representations of Words and Phrases and their Compositionality",
+    "verified": true,
+    "method": "datacite arxiv title search",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1310.4546",
+    "checked_at": "2026-09-24T02:44:53+00:00",
+    "verified_at": "2026-09-24T02:44:53+00:00"
+  },
+  "20_paragraph_vector.pdf": {
+    "title": "Distributed Representations of Sentences and Documents",
+    "authors": [
+      [
+        "Quoc V.",
+        "Le"
+      ],
+      [
+        "Tomas",
+        "Mikolov"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2014,
+    "doi": "10.48550/arxiv.1405.4053",
+    "url": "https://doi.org/10.48550/arxiv.1405.4053",
+    "provider": "datacite",
+    "resolved_title": "Distributed Representations of Sentences and Documents",
+    "verified": true,
+    "method": "datacite arxiv title search",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1405.4053",
+    "checked_at": "2026-09-24T02:44:54+00:00",
+    "verified_at": "2026-09-24T02:44:54+00:00"
+  },
+  "21_glove.pdf": {
+    "title": "GloVe: Global Vectors for Word Representation",
+    "authors": [
+      [
+        "Jeffrey",
+        "Pennington"
+      ],
+      [
+        "Richard",
+        "Socher"
+      ],
+      [
+        "Christopher",
+        "Manning"
+      ]
+    ],
+    "venue": "Proceedings of the 2014 Conference on Empirical Methods in Natural Language Processing (EMNLP)",
+    "volume": null,
+    "issue": null,
+    "pages": "1532–1543",
+    "year": 2014,
+    "doi": "10.3115/v1/d14-1162",
+    "url": "https://doi.org/10.3115/v1/d14-1162",
+    "provider": "crossref",
+    "resolved_title": "Glove: Global Vectors for Word Representation",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://aclweb.org/anthology/D14-1162",
+    "checked_at": "2026-09-24T02:44:55+00:00",
+    "verified_at": "2026-09-24T02:44:55+00:00"
+  },
+  "22_Skip-Thought Vectors.pdf": {
+    "title": "Skip-Thought Vectors",
+    "authors": [
+      [
+        "Ryan",
+        "Kiros"
+      ],
+      [
+        "Yukun",
+        "Zhu"
+      ],
+      [
+        "Ruslan",
+        "Salakhutdinov"
+      ],
+      [
+        "Richard S.",
+        "Zemel"
+      ],
+      [
+        "Antonio",
+        "Torralba"
+      ],
+      [
+        "Raquel",
+        "Urtasun"
+      ],
+      [
+        "Sanja",
+        "Fidler"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2015,
+    "doi": "10.48550/arxiv.1506.06726",
+    "url": "https://doi.org/10.48550/arxiv.1506.06726",
+    "provider": "datacite",
+    "resolved_title": "Skip-Thought Vectors",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1506.06726",
+    "checked_at": "2026-09-24T02:44:56+00:00",
+    "verified_at": "2026-09-24T02:44:56+00:00"
+  },
+  "23_Enriching Word Vectors with Subword Information.pdf": {
+    "title": "Enriching Word Vectors with Subword Information",
+    "authors": [
+      [
+        "Piotr",
+        "Bojanowski"
+      ],
+      [
+        "Edouard",
+        "Grave"
+      ],
+      [
+        "Armand",
+        "Joulin"
+      ],
+      [
+        "Tomas",
+        "Mikolov"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2016,
+    "doi": "10.48550/arxiv.1607.04606",
+    "url": "https://doi.org/10.48550/arxiv.1607.04606",
+    "provider": "datacite",
+    "resolved_title": "Enriching Word Vectors with Subword Information",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1607.04606",
+    "checked_at": "2026-09-24T02:44:57+00:00",
+    "verified_at": "2026-09-24T02:44:57+00:00"
+  },
+  "24_Universal Sentence Encoder.pdf": {
+    "title": "Universal Sentence Encoder",
+    "authors": [
+      [
+        "Daniel",
+        "Cer"
+      ],
+      [
+        "Yinfei",
+        "Yang"
+      ],
+      [
+        "Sheng-yi",
+        "Kong"
+      ],
+      [
+        "Nan",
+        "Hua"
+      ],
+      [
+        "Nicole",
+        "Limtiaco"
+      ],
+      [
+        "Rhomni St.",
+        "John"
+      ],
+      [
+        "Noah",
+        "Constant"
+      ],
+      [
+        "Mario",
+        "Guajardo-Cespedes"
+      ],
+      [
+        "Steve",
+        "Yuan"
+      ],
+      [
+        "Chris",
+        "Tar"
+      ],
+      [
+        "Yun-Hsuan",
+        "Sung"
+      ],
+      [
+        "Brian",
+        "Strope"
+      ],
+      [
+        "Ray",
+        "Kurzweil"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2018,
+    "doi": "10.48550/arxiv.1803.11175",
+    "url": "https://doi.org/10.48550/arxiv.1803.11175",
+    "provider": "datacite",
+    "resolved_title": "Universal Sentence Encoder",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1803.11175",
+    "checked_at": "2026-09-24T02:44:57+00:00",
+    "verified_at": "2026-09-24T02:44:57+00:00"
+  },
+  "25_topic.pdf": {
+    "title": "Probabilistic Latent Semantic Indexing",
+    "authors": [
+      [
+        "Thomas",
+        "Hofmann"
+      ]
+    ],
+    "venue": "ACM SIGIR Forum",
+    "volume": "51",
+    "issue": "2",
+    "pages": "211–218",
+    "year": 2017,
+    "doi": "10.1145/3130348.3130370",
+    "url": "https://doi.org/10.1145/3130348.3130370",
+    "provider": "crossref",
+    "resolved_title": "Probabilistic Latent Semantic Indexing",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://dl.acm.org/doi/10.1145/3130348.3130370",
+    "checked_at": "2026-09-24T02:44:58+00:00",
+    "verified_at": "2026-09-24T02:44:58+00:00"
+  },
+  "26_Latent Dirichlet Allocation.pdf": {
+    "title": "Latent Dirichlet Allocation",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:03+00:00"
+  },
+  "27_A Bit of Progress in Language Modeling.pdf": {
+    "title": "A Bit of Progress in Language Modeling",
+    "authors": [
+      [
+        "Joshua T.",
+        "Goodman"
+      ]
+    ],
+    "venue": "Computer Speech & Language",
+    "volume": "15",
+    "issue": "4",
+    "pages": "403–434",
+    "year": 2001,
+    "doi": "10.1006/csla.2001.0174",
+    "url": "https://doi.org/10.1006/csla.2001.0174",
+    "provider": "crossref",
+    "resolved_title": "A bit of progress in language modeling",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://linkinghub.elsevier.com/retrieve/pii/S0885230801901743",
+    "checked_at": "2026-09-24T02:45:04+00:00",
+    "verified_at": "2026-09-24T02:45:04+00:00"
+  },
+  "28_An Empirical Study of Smoothing.pdf": {
+    "title": "An Empirical Study of Smoothing Techniques for Language Modeling",
+    "authors": [
+      [
+        "Stanley F.",
+        "Chen"
+      ],
+      [
+        "Joshua",
+        "Goodman"
+      ]
+    ],
+    "venue": "Proceedings of the 34th annual meeting on Association for Computational Linguistics -",
+    "volume": null,
+    "issue": null,
+    "pages": "310–318",
+    "year": 1996,
+    "doi": "10.3115/981863.981904",
+    "url": "https://doi.org/10.3115/981863.981904",
+    "provider": "crossref",
+    "resolved_title": "An empirical study of smoothing techniques for language modeling",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=981863.981904",
+    "checked_at": "2026-09-24T02:45:06+00:00",
+    "verified_at": "2026-09-24T02:45:06+00:00"
+  },
+  "29_A Hierarchical Bayesian Language Model based on Pitman-Yor Processes.pdf": {
+    "title": "A Hierarchical Bayesian Language Model based on Pitman-Yor Processes",
+    "authors": [
+      [
+        "Yee Whye",
+        "Teh"
+      ]
+    ],
+    "venue": "Proceedings of the 21st International Conference on Computational Linguistics and the 44th annual meeting of the ACL - ACL '06",
+    "volume": null,
+    "issue": null,
+    "pages": "985–992",
+    "year": 2006,
+    "doi": "10.3115/1220175.1220299",
+    "url": "https://doi.org/10.3115/1220175.1220299",
+    "provider": "crossref",
+    "resolved_title": "A hierarchical Bayesian language model based on Pitman-Yor processes",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=1220175.1220299",
+    "checked_at": "2026-09-24T02:45:08+00:00",
+    "verified_at": "2026-09-24T02:45:08+00:00"
+  },
+  "30_hpylm.pdf": {
+    "title": "A Bayesian Interpretation of Interpolated Kneser-Ney",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:11+00:00"
+  },
+  "31_bengio03a.pdf": {
+    "title": "A Neural Probabilistic Language Model",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:12+00:00"
+  },
+  "32_KarparthyUNREASONABLY-EFFECTIVE-RNN-15.pdf": {
+    "title": "The Unreasonable Effectiveness of Recurrent Neural Networks",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:13+00:00"
+  },
+  "33_Character-Aware Neural Language Models.pdf": {
+    "title": "Character-Aware Neural Language Models",
+    "authors": [
+      [
+        "Yoon",
+        "Kim"
+      ],
+      [
+        "Yacine",
+        "Jernite"
+      ],
+      [
+        "David",
+        "Sontag"
+      ],
+      [
+        "Alexander M.",
+        "Rush"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2015,
+    "doi": "10.48550/arxiv.1508.06615",
+    "url": "https://doi.org/10.48550/arxiv.1508.06615",
+    "provider": "datacite",
+    "resolved_title": "Character-Aware Neural Language Models",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1508.06615",
+    "checked_at": "2026-09-24T02:45:13+00:00",
+    "verified_at": "2026-09-24T02:45:13+00:00"
+  },
+  "34_language_models_are_unsupervised_multitask_learners.pdf": {
+    "title": "Language Models are Unsupervised Multitask Learners",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:18+00:00"
+  },
+  "35_Structural Ambiguity and Lexical.pdf": {
+    "title": "Structural Ambiguity and Lexical Relations",
+    "authors": [
+      [
+        "Donald",
+        "Hindle"
+      ],
+      [
+        "Mats",
+        "Rooth"
+      ]
+    ],
+    "venue": "Proceedings of the workshop on Speech and Natural Language - HLT '90",
+    "volume": null,
+    "issue": null,
+    "pages": "257–262",
+    "year": 1990,
+    "doi": "10.3115/116580.116664",
+    "url": "https://doi.org/10.3115/116580.116664",
+    "provider": "crossref",
+    "resolved_title": "Structural ambiguity and lexical relations",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=116580.116664",
+    "checked_at": "2026-09-24T02:45:20+00:00",
+    "verified_at": "2026-09-24T02:45:20+00:00"
+  },
+  "36_A Maximum Entropy Model for Part-Of-Speech Tagging.pdf": {
+    "title": "A Maximum Entropy Model for Part-Of-Speech Tagging",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:22+00:00"
+  },
+  "37_A Maximum-Entropy-Inspired Parser.pdf": {
+    "title": "A Maximum-Entropy-Inspired Parser",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:23+00:00"
+  },
+  "38_Discriminative Training Methods for Hidden Markov Models.pdf": {
+    "title": "Discriminative Training Methods for Hidden Markov Models: Theory and Experiments with Perceptron Algorithms",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted); crossref title search: no listed author appears on the PDF first page",
+    "checked_at": "2026-09-24T02:45:26+00:00"
+  },
+  "39_unlexicalized-parsing.pdf": {
+    "title": "Accurate Unlexicalized Parsing",
+    "authors": [
+      [
+        "Dan",
+        "Klein"
+      ],
+      [
+        "Christopher D.",
+        "Manning"
+      ]
+    ],
+    "venue": "Proceedings of the 41st Annual Meeting on Association for Computational Linguistics - ACL '03",
+    "volume": "1",
+    "issue": null,
+    "pages": "423–430",
+    "year": 2003,
+    "doi": "10.3115/1075096.1075150",
+    "url": "https://doi.org/10.3115/1075096.1075150",
+    "provider": "crossref",
+    "resolved_title": "Accurate unlexicalized parsing",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=1075096.1075150",
+    "checked_at": "2026-09-24T02:45:27+00:00",
+    "verified_at": "2026-09-24T02:45:27+00:00"
+  },
+  "40_Corpus-Based Induction of Syntactic Structure.pdf": {
+    "title": "Corpus-Based Induction of Syntactic Structure: Models of Dependency and Constituency",
+    "authors": [
+      [
+        "Dan",
+        "Klein"
+      ],
+      [
+        "Christopher D.",
+        "Manning"
+      ]
+    ],
+    "venue": "Proceedings of the 42nd Annual Meeting on Association for Computational Linguistics - ACL '04",
+    "volume": null,
+    "issue": null,
+    "pages": "478–es",
+    "year": 2004,
+    "doi": "10.3115/1218955.1219016",
+    "url": "https://doi.org/10.3115/1218955.1219016",
+    "provider": "crossref",
+    "resolved_title": "Corpus-based induction of syntactic structure",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=1218955.1219016",
+    "checked_at": "2026-09-24T02:45:28+00:00",
+    "verified_at": "2026-09-24T02:45:28+00:00"
+  },
+  "41_Deterministic Dependency Parsing of English Text.pdf": {
+    "title": "Deterministic Dependency Parsing of English Text",
+    "authors": [
+      [
+        "Joakim",
+        "Nivre"
+      ],
+      [
+        "Mario",
+        "Scholz"
+      ]
+    ],
+    "venue": "Proceedings of the 20th international conference on Computational Linguistics - COLING '04",
+    "volume": null,
+    "issue": null,
+    "pages": "64–es",
+    "year": 2004,
+    "doi": "10.3115/1220355.1220365",
+    "url": "https://doi.org/10.3115/1220355.1220365",
+    "provider": "crossref",
+    "resolved_title": "Deterministic dependency parsing of English text",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=1220355.1220365",
+    "checked_at": "2026-09-24T02:45:30+00:00",
+    "verified_at": "2026-09-24T02:45:30+00:00"
+  },
+  "42_Non-projective Dependency Parsing using Spanning Tree Algorithms.pdf": {
+    "title": "Non-projective Dependency Parsing using Spanning Tree Algorithms",
+    "authors": [
+      [
+        "Ryan",
+        "McDonald"
+      ],
+      [
+        "Fernando",
+        "Pereira"
+      ],
+      [
+        "Kiril",
+        "Ribarov"
+      ],
+      [
+        "Jan",
+        "Hajič"
+      ]
+    ],
+    "venue": "Proceedings of the conference on Human Language Technology and Empirical Methods in Natural Language Processing - HLT '05",
+    "volume": null,
+    "issue": null,
+    "pages": "523–530",
+    "year": 2005,
+    "doi": "10.3115/1220575.1220641",
+    "url": "https://doi.org/10.3115/1220575.1220641",
+    "provider": "crossref",
+    "resolved_title": "Non-projective dependency parsing using spanning tree algorithms",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=1220575.1220641",
+    "checked_at": "2026-09-24T02:45:31+00:00",
+    "verified_at": "2026-09-24T02:45:31+00:00"
+  },
+  "43_Globally Normalized Transition-Based Neural Networks.pdf": {
+    "title": "Globally Normalized Transition-Based Neural Networks",
+    "authors": [
+      [
+        "Daniel",
+        "Andor"
+      ],
+      [
+        "Chris",
+        "Alberti"
+      ],
+      [
+        "David",
+        "Weiss"
+      ],
+      [
+        "Aliaksei",
+        "Severyn"
+      ],
+      [
+        "Alessandro",
+        "Presta"
+      ],
+      [
+        "Kuzman",
+        "Ganchev"
+      ],
+      [
+        "Slav",
+        "Petrov"
+      ],
+      [
+        "Michael",
+        "Collins"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2016,
+    "doi": "10.48550/arxiv.1603.06042",
+    "url": "https://doi.org/10.48550/arxiv.1603.06042",
+    "provider": "datacite",
+    "resolved_title": "Globally Normalized Transition-Based Neural Networks",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1603.06042",
+    "checked_at": "2026-09-24T02:45:32+00:00",
+    "verified_at": "2026-09-24T02:45:32+00:00"
+  },
+  "44_Grammar as a Foreign Language.pdf": {
+    "title": "Grammar as a Foreign Language",
+    "authors": [
+      [
+        "Oriol",
+        "Vinyals"
+      ],
+      [
+        "Lukasz",
+        "Kaiser"
+      ],
+      [
+        "Terry",
+        "Koo"
+      ],
+      [
+        "Slav",
+        "Petrov"
+      ],
+      [
+        "Ilya",
+        "Sutskever"
+      ],
+      [
+        "Geoffrey",
+        "Hinton"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2014,
+    "doi": "10.48550/arxiv.1412.7449",
+    "url": "https://doi.org/10.48550/arxiv.1412.7449",
+    "provider": "datacite",
+    "resolved_title": "Grammar as a Foreign Language",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1412.7449",
+    "checked_at": "2026-09-24T02:45:32+00:00",
+    "verified_at": "2026-09-24T02:45:32+00:00"
+  },
+  "45_Automatic Acquisition of Hyponyms.pdf": {
+    "title": "Automatic Acquisition of Hyponyms from Large Text Corpora",
+    "authors": [
+      [
+        "Marti A.",
+        "Hearst"
+      ]
+    ],
+    "venue": "Proceedings of the 14th conference on Computational linguistics -",
+    "volume": "2",
+    "issue": null,
+    "pages": "539",
+    "year": 1992,
+    "doi": "10.3115/992133.992154",
+    "url": "https://doi.org/10.3115/992133.992154",
+    "provider": "crossref",
+    "resolved_title": "Automatic acquisition of hyponyms from large text corpora",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=992133.992154",
+    "checked_at": "2026-09-24T02:45:34+00:00",
+    "verified_at": "2026-09-24T02:45:34+00:00"
+  },
+  "46_Unsupervised Models for Named Entity Classification .pdf": {
+    "title": "Unsupervised Models for Named Entity Classification",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:35+00:00"
+  },
+  "47_Discovering Word Senses from Text.pdf": {
+    "title": "Discovering Word Senses from Text",
+    "authors": [
+      [
+        "Patrick",
+        "Pantel"
+      ],
+      [
+        "Dekang",
+        "Lin"
+      ]
+    ],
+    "venue": "Proceedings of the eighth ACM SIGKDD international conference on Knowledge discovery and data mining",
+    "volume": null,
+    "issue": null,
+    "pages": "613–619",
+    "year": 2002,
+    "doi": "10.1145/775047.775138",
+    "url": "https://doi.org/10.1145/775047.775138",
+    "provider": "crossref",
+    "resolved_title": "Discovering word senses from text",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://dl.acm.org/doi/10.1145/775047.775138",
+    "checked_at": "2026-09-24T02:45:36+00:00",
+    "verified_at": "2026-09-24T02:45:36+00:00"
+  },
+  "48_Distant supervision for relation extraction without labeled data.pdf": {
+    "title": "Distant Supervision for Relation Extraction without Labeled Data",
+    "authors": [
+      [
+        "Mike",
+        "Mintz"
+      ],
+      [
+        "Steven",
+        "Bills"
+      ],
+      [
+        "Rion",
+        "Snow"
+      ],
+      [
+        "Dan",
+        "Jurafsky"
+      ]
+    ],
+    "venue": "Proceedings of the Joint Conference of the 47th Annual Meeting of the ACL and the 4th International Joint Conference on Natural Language Processing of the AFNLP: Volume 2 - ACL-IJCNLP '09",
+    "volume": "2",
+    "issue": null,
+    "pages": "1003",
+    "year": 2009,
+    "doi": "10.3115/1690219.1690287",
+    "url": "https://doi.org/10.3115/1690219.1690287",
+    "provider": "crossref",
+    "resolved_title": "Distant supervision for relation extraction without labeled data",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=1690219.1690287",
+    "checked_at": "2026-09-24T02:45:37+00:00",
+    "verified_at": "2026-09-24T02:45:37+00:00"
+  },
+  "49_Bidirectional LSTM-CRF Models for Sequence Tagging.pdf": {
+    "title": "Bidirectional LSTM-CRF Models for Sequence Tagging",
+    "authors": [
+      [
+        "Zhiheng",
+        "Huang"
+      ],
+      [
+        "Wei",
+        "Xu"
+      ],
+      [
+        "Kai",
+        "Yu"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2015,
+    "doi": "10.48550/arxiv.1508.01991",
+    "url": "https://doi.org/10.48550/arxiv.1508.01991",
+    "provider": "datacite",
+    "resolved_title": "Bidirectional LSTM-CRF Models for Sequence Tagging",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1508.01991",
+    "checked_at": "2026-09-24T02:45:38+00:00",
+    "verified_at": "2026-09-24T02:45:38+00:00"
+  },
+  "50_End-to-end Sequence Labeling via Bi-directional LSTM-CNNs-CRF.pdf": {
+    "title": "End-to-end Sequence Labeling via Bi-directional LSTM-CNNs-CRF",
+    "authors": [
+      [
+        "Xuezhe",
+        "Ma"
+      ],
+      [
+        "Eduard",
+        "Hovy"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2016,
+    "doi": "10.48550/arxiv.1603.01354",
+    "url": "https://doi.org/10.48550/arxiv.1603.01354",
+    "provider": "datacite",
+    "resolved_title": "End-to-end Sequence Labeling via Bi-directional LSTM-CNNs-CRF",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1603.01354",
+    "checked_at": "2026-09-24T02:45:39+00:00",
+    "verified_at": "2026-09-24T02:45:39+00:00"
+  },
+  "51_A STATISTICAL APPROACH TO MACHINE TRANSLATION.pdf": {
+    "title": "A Statistical Approach to Machine Translation",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:39+00:00"
+  },
+  "52_Machine Transliteration.pdf": {
+    "title": "Machine Transliteration",
+    "authors": [
+      [
+        "Kevin",
+        "Knight"
+      ],
+      [
+        "Jonathan",
+        "Graehl"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 1997,
+    "doi": "10.48550/arxiv.cmp-lg/9704003",
+    "url": "https://doi.org/10.48550/arxiv.cmp-lg/9704003",
+    "provider": "datacite",
+    "resolved_title": "Machine Transliteration",
+    "verified": true,
+    "method": "datacite arxiv title search",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/cmp-lg/9704003",
+    "checked_at": "2026-09-24T02:45:40+00:00",
+    "verified_at": "2026-09-24T02:45:40+00:00"
+  },
+  "53_Stochastic Inversion Transduction.pdf": {
+    "title": "Stochastic Inversion Transduction Grammars and Bilingual Parsing of Parallel Corpora",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:47+00:00"
+  },
+  "54_A Statistical MT Tutorial Workbook.pdf": {
+    "title": "A Statistical MT Tutorial Workbook",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:45:48+00:00"
+  },
+  "55_BLEU a Method for Automatic Evaluation of Machine Translation.pdf": {
+    "title": "BLEU: a Method for Automatic Evaluation of Machine Translation",
+    "authors": [
+      [
+        "Kishore",
+        "Papineni"
+      ],
+      [
+        "Salim",
+        "Roukos"
+      ],
+      [
+        "Todd",
+        "Ward"
+      ],
+      [
+        "Wei-Jing",
+        "Zhu"
+      ]
+    ],
+    "venue": "Proceedings of the 40th Annual Meeting on Association for Computational Linguistics - ACL '02",
+    "volume": null,
+    "issue": null,
+    "pages": "311",
+    "year": 2002,
+    "doi": "10.3115/1073083.1073135",
+    "url": "https://doi.org/10.3115/1073083.1073135",
+    "provider": "crossref",
+    "resolved_title": "BLEU",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=1073083.1073135",
+    "checked_at": "2026-09-24T02:45:50+00:00",
+    "verified_at": "2026-09-24T02:45:50+00:00"
+  },
+  "56_Statistical Phrase-Based Translation.pdf": {
+    "title": "Statistical Phrase-Based Translation",
+    "authors": [
+      [
+        "Philipp",
+        "Koehn"
+      ],
+      [
+        "Franz J.",
+        "Och"
+      ],
+      [
+        "Daniel",
+        "Marcu"
+      ]
+    ],
+    "venue": null,
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2003,
+    "doi": "10.21236/ada461156",
+    "url": "https://doi.org/10.21236/ada461156",
+    "provider": "crossref",
+    "resolved_title": "Statistical Phrase-Based Translation",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://apps.dtic.mil/sti/citations/tr/ADA461156",
+    "checked_at": "2026-09-24T02:45:52+00:00",
+    "verified_at": "2026-09-24T02:45:52+00:00"
+  },
+  "57_The Web as a Parallel Corpus.pdf": {
+    "title": "The Web as a Parallel Corpus",
+    "authors": [
+      [
+        "Philip",
+        "Resnik"
+      ],
+      [
+        "Noah A.",
+        "Smith"
+      ]
+    ],
+    "venue": "Computational Linguistics",
+    "volume": "29",
+    "issue": "3",
+    "pages": "349–380",
+    "year": 2003,
+    "doi": "10.1162/089120103322711578",
+    "url": "https://doi.org/10.1162/089120103322711578",
+    "provider": "crossref",
+    "resolved_title": "The Web as a Parallel Corpus",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://direct.mit.edu/coli/article/29/3/349-380/1809",
+    "checked_at": "2026-09-24T02:45:53+00:00",
+    "verified_at": "2026-09-24T02:45:53+00:00"
+  },
+  "58_The Alignment Template Approach to.pdf": {
+    "title": "The Alignment Template Approach to Statistical Machine Translation",
+    "authors": [
+      [
+        "Franz Josef",
+        "Och"
+      ],
+      [
+        "Hermann",
+        "Ney"
+      ]
+    ],
+    "venue": "Computational Linguistics",
+    "volume": "30",
+    "issue": "4",
+    "pages": "417–449",
+    "year": 2004,
+    "doi": "10.1162/0891201042544884",
+    "url": "https://doi.org/10.1162/0891201042544884",
+    "provider": "crossref",
+    "resolved_title": "The Alignment Template Approach to Statistical Machine Translation",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://direct.mit.edu/coli/article/30/4/417-449/1869",
+    "checked_at": "2026-09-24T02:45:54+00:00",
+    "verified_at": "2026-09-24T02:45:54+00:00"
+  },
+  "59_A Hierarchical Phrase-Based Model for Statistical Machine Translation.pdf": {
+    "title": "A Hierarchical Phrase-Based Model for Statistical Machine Translation",
+    "authors": [
+      [
+        "David",
+        "Chiang"
+      ]
+    ],
+    "venue": "Proceedings of the 43rd Annual Meeting on Association for Computational Linguistics - ACL '05",
+    "volume": null,
+    "issue": null,
+    "pages": "263–270",
+    "year": 2005,
+    "doi": "10.3115/1219840.1219873",
+    "url": "https://doi.org/10.3115/1219840.1219873",
+    "provider": "crossref",
+    "resolved_title": "A hierarchical phrase-based model for statistical machine translation",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://portal.acm.org/citation.cfm?doid=1219840.1219873",
+    "checked_at": "2026-09-24T02:45:55+00:00",
+    "verified_at": "2026-09-24T02:45:55+00:00"
+  },
+  "60_Sequence to Sequence Learning.pdf": {
+    "title": "Sequence to Sequence Learning with Neural Networks",
+    "authors": [
+      [
+        "Ilya",
+        "Sutskever"
+      ],
+      [
+        "Oriol",
+        "Vinyals"
+      ],
+      [
+        "Quoc V.",
+        "Le"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2014,
+    "doi": "10.48550/arxiv.1409.3215",
+    "url": "https://doi.org/10.48550/arxiv.1409.3215",
+    "provider": "datacite",
+    "resolved_title": "Sequence to Sequence Learning with Neural Networks",
+    "verified": true,
+    "method": "datacite arxiv title search",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1409.3215",
+    "checked_at": "2026-09-24T02:45:57+00:00",
+    "verified_at": "2026-09-24T02:45:57+00:00"
+  },
+  "61_A Neural Conversational Model.pdf": {
+    "title": "A Neural Conversational Model",
+    "authors": [
+      [
+        "Oriol",
+        "Vinyals"
+      ],
+      [
+        "Quoc",
+        "Le"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2015,
+    "doi": "10.48550/arxiv.1506.05869",
+    "url": "https://doi.org/10.48550/arxiv.1506.05869",
+    "provider": "datacite",
+    "resolved_title": "A Neural Conversational Model",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1506.05869",
+    "checked_at": "2026-09-24T02:45:58+00:00",
+    "verified_at": "2026-09-24T02:45:58+00:00"
+  },
+  "62_NEURAL MACHINE TRANSLATION.pdf": {
+    "title": "Neural Machine Translation by Jointly Learning to Align and Translate",
+    "authors": [
+      [
+        "Dzmitry",
+        "Bahdanau"
+      ],
+      [
+        "Kyunghyun",
+        "Cho"
+      ],
+      [
+        "Yoshua",
+        "Bengio"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2014,
+    "doi": "10.48550/arxiv.1409.0473",
+    "url": "https://doi.org/10.48550/arxiv.1409.0473",
+    "provider": "datacite",
+    "resolved_title": "Neural Machine Translation by Jointly Learning to Align and Translate",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1409.0473",
+    "checked_at": "2026-09-24T02:45:58+00:00",
+    "verified_at": "2026-09-24T02:45:58+00:00"
+  },
+  "63_Effective Approaches to Attention-based Neural Machine Translation.pdf": {
+    "title": "Effective Approaches to Attention-based Neural Machine Translation",
+    "authors": [
+      [
+        "Minh-Thang",
+        "Luong"
+      ],
+      [
+        "Hieu",
+        "Pham"
+      ],
+      [
+        "Christopher D.",
+        "Manning"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2015,
+    "doi": "10.48550/arxiv.1508.04025",
+    "url": "https://doi.org/10.48550/arxiv.1508.04025",
+    "provider": "datacite",
+    "resolved_title": "Effective Approaches to Attention-based Neural Machine Translation",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1508.04025",
+    "checked_at": "2026-09-24T02:45:59+00:00",
+    "verified_at": "2026-09-24T02:45:59+00:00"
+  },
+  "64_Neural Machine Translation of Rare Words with Subword Units.pdf": {
+    "title": "Neural Machine Translation of Rare Words with Subword Units",
+    "authors": [
+      [
+        "Rico",
+        "Sennrich"
+      ],
+      [
+        "Barry",
+        "Haddow"
+      ],
+      [
+        "Alexandra",
+        "Birch"
+      ]
+    ],
+    "venue": "Proceedings of the 54th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)",
+    "volume": null,
+    "issue": null,
+    "pages": "1715–1725",
+    "year": 2016,
+    "doi": "10.18653/v1/p16-1162",
+    "url": "https://doi.org/10.18653/v1/p16-1162",
+    "provider": "crossref",
+    "resolved_title": "Neural Machine Translation of Rare Words with Subword Units",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://aclweb.org/anthology/P16-1162",
+    "checked_at": "2026-09-24T02:46:00+00:00",
+    "verified_at": "2026-09-24T02:46:00+00:00"
+  },
+  "65_Googles Neural Machine Translation System Bridging the Gap between Human and Machine Translation.pdf": {
+    "title": "Google's Neural Machine Translation System: Bridging the Gap between Human and Machine Translation",
+    "authors": [
+      [
+        "Yonghui",
+        "Wu"
+      ],
+      [
+        "Mike",
+        "Schuster"
+      ],
+      [
+        "Zhifeng",
+        "Chen"
+      ],
+      [
+        "Quoc V.",
+        "Le"
+      ],
+      [
+        "Mohammad",
+        "Norouzi"
+      ],
+      [
+        "Wolfgang",
+        "Macherey"
+      ],
+      [
+        "Maxim",
+        "Krikun"
+      ],
+      [
+        "Yuan",
+        "Cao"
+      ],
+      [
+        "Qin",
+        "Gao"
+      ],
+      [
+        "Klaus",
+        "Macherey"
+      ],
+      [
+        "Jeff",
+        "Klingner"
+      ],
+      [
+        "Apurva",
+        "Shah"
+      ],
+      [
+        "Melvin",
+        "Johnson"
+      ],
+      [
+        "Xiaobing",
+        "Liu"
+      ],
+      [
+        "Łukasz",
+        "Kaiser"
+      ],
+      [
+        "Stephan",
+        "Gouws"
+      ],
+      [
+        "Yoshikiyo",
+        "Kato"
+      ],
+      [
+        "Taku",
+        "Kudo"
+      ],
+      [
+        "Hideto",
+        "Kazawa"
+      ],
+      [
+        "Keith",
+        "Stevens"
+      ],
+      [
+        "George",
+        "Kurian"
+      ],
+      [
+        "Nishant",
+        "Patil"
+      ],
+      [
+        "Wei",
+        "Wang"
+      ],
+      [
+        "Cliff",
+        "Young"
+      ],
+      [
+        "Jason",
+        "Smith"
+      ],
+      [
+        "Jason",
+        "Riesa"
+      ],
+      [
+        "Alex",
+        "Rudnick"
+      ],
+      [
+        "Oriol",
+        "Vinyals"
+      ],
+      [
+        "Greg",
+        "Corrado"
+      ],
+      [
+        "Macduff",
+        "Hughes"
+      ],
+      [
+        "Jeffrey",
+        "Dean"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2016,
+    "doi": "10.48550/arxiv.1609.08144",
+    "url": "https://doi.org/10.48550/arxiv.1609.08144",
+    "provider": "datacite",
+    "resolved_title": "Google's Neural Machine Translation System: Bridging the Gap between Human and Machine Translation",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1609.08144",
+    "checked_at": "2026-09-24T02:46:01+00:00",
+    "verified_at": "2026-09-24T02:46:01+00:00"
+  },
+  "66_Googles Multilingual Neural Machine Translation System Enabling Zero-Shot Translation.pdf": {
+    "title": "Google's Multilingual Neural Machine Translation System: Enabling Zero-Shot Translation",
+    "authors": [
+      [
+        "Melvin",
+        "Johnson"
+      ],
+      [
+        "Mike",
+        "Schuster"
+      ],
+      [
+        "Quoc V.",
+        "Le"
+      ],
+      [
+        "Maxim",
+        "Krikun"
+      ],
+      [
+        "Yonghui",
+        "Wu"
+      ],
+      [
+        "Zhifeng",
+        "Chen"
+      ],
+      [
+        "Nikhil",
+        "Thorat"
+      ],
+      [
+        "Fernanda",
+        "Viégas"
+      ],
+      [
+        "Martin",
+        "Wattenberg"
+      ],
+      [
+        "Greg",
+        "Corrado"
+      ],
+      [
+        "Macduff",
+        "Hughes"
+      ],
+      [
+        "Jeffrey",
+        "Dean"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2016,
+    "doi": "10.48550/arxiv.1611.04558",
+    "url": "https://doi.org/10.48550/arxiv.1611.04558",
+    "provider": "datacite",
+    "resolved_title": "Google's Multilingual Neural Machine Translation System: Enabling Zero-Shot Translation",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1611.04558",
+    "checked_at": "2026-09-24T02:46:02+00:00",
+    "verified_at": "2026-09-24T02:46:02+00:00"
+  },
+  "67_Convolutional Sequence to Sequence Learning.pdf": {
+    "title": "Convolutional Sequence to Sequence Learning",
+    "authors": [
+      [
+        "Jonas",
+        "Gehring"
+      ],
+      [
+        "Michael",
+        "Auli"
+      ],
+      [
+        "David",
+        "Grangier"
+      ],
+      [
+        "Denis",
+        "Yarats"
+      ],
+      [
+        "Yann N.",
+        "Dauphin"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2017,
+    "doi": "10.48550/arxiv.1705.03122",
+    "url": "https://doi.org/10.48550/arxiv.1705.03122",
+    "provider": "datacite",
+    "resolved_title": "Convolutional Sequence to Sequence Learning",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1705.03122",
+    "checked_at": "2026-09-24T02:46:02+00:00",
+    "verified_at": "2026-09-24T02:46:02+00:00"
+  },
+  "68_Attention Is All You Need.pdf": {
+    "title": "Attention Is All You Need",
+    "authors": [
+      [
+        "Ashish",
+        "Vaswani"
+      ],
+      [
+        "Noam",
+        "Shazeer"
+      ],
+      [
+        "Niki",
+        "Parmar"
+      ],
+      [
+        "Jakob",
+        "Uszkoreit"
+      ],
+      [
+        "Llion",
+        "Jones"
+      ],
+      [
+        "Aidan N.",
+        "Gomez"
+      ],
+      [
+        "Lukasz",
+        "Kaiser"
+      ],
+      [
+        "Illia",
+        "Polosukhin"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2017,
+    "doi": "10.48550/arxiv.1706.03762",
+    "url": "https://doi.org/10.48550/arxiv.1706.03762",
+    "provider": "datacite",
+    "resolved_title": "Attention Is All You Need",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1706.03762",
+    "checked_at": "2026-09-24T02:46:03+00:00",
+    "verified_at": "2026-09-24T02:46:03+00:00"
+  },
+  "69_Supervised Noun Phrase Coreference Research The First Fifteen Years.pdf": {
+    "title": "Supervised Noun Phrase Coreference Research: The First Fifteen Years",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:46:05+00:00"
+  },
+  "70_End-to-end Neural Coreference Resolution.pdf": {
+    "title": "End-to-end Neural Coreference Resolution",
+    "authors": [
+      [
+        "Kenton",
+        "Lee"
+      ],
+      [
+        "Luheng",
+        "He"
+      ],
+      [
+        "Mike",
+        "Lewis"
+      ],
+      [
+        "Luke",
+        "Zettlemoyer"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2017,
+    "doi": "10.48550/arxiv.1707.07045",
+    "url": "https://doi.org/10.48550/arxiv.1707.07045",
+    "provider": "datacite",
+    "resolved_title": "End-to-end Neural Coreference Resolution",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1707.07045",
+    "checked_at": "2026-09-24T02:46:05+00:00",
+    "verified_at": "2026-09-24T02:46:05+00:00"
+  },
+  "71_Summarization beyond sentence extraction.pdf": {
+    "title": "Summarization beyond Sentence Extraction: A Probabilistic Approach to Sentence Compression",
+    "authors": [
+      [
+        "Kevin",
+        "Knight"
+      ],
+      [
+        "Daniel",
+        "Marcu"
+      ]
+    ],
+    "venue": "Artificial Intelligence",
+    "volume": "139",
+    "issue": "1",
+    "pages": "91–107",
+    "year": 2002,
+    "doi": "10.1016/s0004-3702(02)00222-9",
+    "url": "https://doi.org/10.1016/s0004-3702(02)00222-9",
+    "provider": "crossref",
+    "resolved_title": "Summarization beyond sentence extraction: A probabilistic approach to sentence compression",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> https://linkinghub.elsevier.com/retrieve/pii/S0004370202002229",
+    "checked_at": "2026-09-24T02:46:06+00:00",
+    "verified_at": "2026-09-24T02:46:06+00:00"
+  },
+  "72_Modelling Compression with Discourse Constraints.pdf": {
+    "title": "Modelling Compression with Discourse Constraints",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:46:08+00:00"
+  },
+  "73_A Study of Global Inference Algorithms in.pdf": {
+    "title": "A Study of Global Inference Algorithms in Multi-Document Summarization",
+    "authors": [
+      [
+        "Ryan",
+        "McDonald"
+      ]
+    ],
+    "venue": "Lecture Notes in Computer Science",
+    "volume": null,
+    "issue": null,
+    "pages": "557–564",
+    "year": null,
+    "doi": "10.1007/978-3-540-71496-5_51",
+    "url": "https://doi.org/10.1007/978-3-540-71496-5_51",
+    "provider": "crossref",
+    "resolved_title": "A Study of Global Inference Algorithms in Multi-document Summarization",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://link.springer.com/10.1007/978-3-540-71496-5_51",
+    "checked_at": "2026-09-24T02:46:10+00:00",
+    "verified_at": "2026-09-24T02:46:10+00:00"
+  },
+  "74_Multi-Document Summarization by Maximizing Informative Content-Words.pdf": {
+    "title": "Multi-Document Summarization by Maximizing Informative Content-Words",
+    "verified": false,
+    "method": null,
+    "note": "unresolved: openalex skipped: api.openalex.org unavailable (rate budget exhausted)",
+    "checked_at": "2026-09-24T02:46:11+00:00"
+  },
+  "75_A Neural Attention Model for Abstractive Sentence Summarization.pdf": {
+    "title": "A Neural Attention Model for Abstractive Sentence Summarization",
+    "authors": [
+      [
+        "Alexander M.",
+        "Rush"
+      ],
+      [
+        "Sumit",
+        "Chopra"
+      ],
+      [
+        "Jason",
+        "Weston"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2015,
+    "doi": "10.48550/arxiv.1509.00685",
+    "url": "https://doi.org/10.48550/arxiv.1509.00685",
+    "provider": "datacite",
+    "resolved_title": "A Neural Attention Model for Abstractive Sentence Summarization",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1509.00685",
+    "checked_at": "2026-09-24T02:46:12+00:00",
+    "verified_at": "2026-09-24T02:46:12+00:00"
+  },
+  "76_Get To The Point Summarization with Pointer-Generator Networks.pdf": {
+    "title": "Get To The Point: Summarization with Pointer-Generator Networks",
+    "authors": [
+      [
+        "Abigail",
+        "See"
+      ],
+      [
+        "Peter J.",
+        "Liu"
+      ],
+      [
+        "Christopher D.",
+        "Manning"
+      ]
+    ],
+    "venue": "Proceedings of the 55th Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)",
+    "volume": null,
+    "issue": null,
+    "pages": "1073–1083",
+    "year": 2017,
+    "doi": "10.18653/v1/p17-1099",
+    "url": "https://doi.org/10.18653/v1/p17-1099",
+    "provider": "crossref",
+    "resolved_title": "Get To The Point: Summarization with Pointer-Generator Networks",
+    "verified": true,
+    "method": "doi printed in pdf",
+    "note": "doi.org HTTP 302 -> http://aclweb.org/anthology/P17-1099",
+    "checked_at": "2026-09-24T02:46:12+00:00",
+    "verified_at": "2026-09-24T02:46:12+00:00"
+  },
+  "77_SQuAD 100000 Questions for Machine Comprehension of Text.pdf": {
+    "title": "SQuAD: 100,000+ Questions for Machine Comprehension of Text",
+    "authors": [
+      [
+        "Pranav",
+        "Rajpurkar"
+      ],
+      [
+        "Jian",
+        "Zhang"
+      ],
+      [
+        "Konstantin",
+        "Lopyrev"
+      ],
+      [
+        "Percy",
+        "Liang"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2016,
+    "doi": "10.48550/arxiv.1606.05250",
+    "url": "https://doi.org/10.48550/arxiv.1606.05250",
+    "provider": "datacite",
+    "resolved_title": "SQuAD: 100,000+ Questions for Machine Comprehension of Text",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1606.05250",
+    "checked_at": "2026-09-24T02:46:13+00:00",
+    "verified_at": "2026-09-24T02:46:13+00:00"
+  },
+  "78_BI-DIRECTIONAL ATTENTION FLOW.pdf": {
+    "title": "Bidirectional Attention Flow for Machine Comprehension",
+    "authors": [
+      [
+        "Minjoon",
+        "Seo"
+      ],
+      [
+        "Aniruddha",
+        "Kembhavi"
+      ],
+      [
+        "Ali",
+        "Farhadi"
+      ],
+      [
+        "Hannaneh",
+        "Hajishirzi"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2016,
+    "doi": "10.48550/arxiv.1611.01603",
+    "url": "https://doi.org/10.48550/arxiv.1611.01603",
+    "provider": "datacite",
+    "resolved_title": "Bidirectional Attention Flow for Machine Comprehension",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1611.01603",
+    "checked_at": "2026-09-24T02:46:13+00:00",
+    "verified_at": "2026-09-24T02:46:13+00:00"
+  },
+  "79_Deep Reinforcement Learning for Dialogue Generation.pdf": {
+    "title": "Deep Reinforcement Learning for Dialogue Generation",
+    "authors": [
+      [
+        "Jiwei",
+        "Li"
+      ],
+      [
+        "Will",
+        "Monroe"
+      ],
+      [
+        "Alan",
+        "Ritter"
+      ],
+      [
+        "Michel",
+        "Galley"
+      ],
+      [
+        "Jianfeng",
+        "Gao"
+      ],
+      [
+        "Dan",
+        "Jurafsky"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2016,
+    "doi": "10.48550/arxiv.1606.01541",
+    "url": "https://doi.org/10.48550/arxiv.1606.01541",
+    "provider": "datacite",
+    "resolved_title": "Deep Reinforcement Learning for Dialogue Generation",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1606.01541",
+    "checked_at": "2026-09-24T02:46:14+00:00",
+    "verified_at": "2026-09-24T02:46:14+00:00"
+  },
+  "80_SEQUENCE LEVEL TRAINING WITH.pdf": {
+    "title": "Sequence Level Training with Recurrent Neural Networks",
+    "authors": [
+      [
+        "Marc'Aurelio",
+        "Ranzato"
+      ],
+      [
+        "Sumit",
+        "Chopra"
+      ],
+      [
+        "Michael",
+        "Auli"
+      ],
+      [
+        "Wojciech",
+        "Zaremba"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2015,
+    "doi": "10.48550/arxiv.1511.06732",
+    "url": "https://doi.org/10.48550/arxiv.1511.06732",
+    "provider": "datacite",
+    "resolved_title": "Sequence Level Training with Recurrent Neural Networks",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1511.06732",
+    "checked_at": "2026-09-24T02:46:14+00:00",
+    "verified_at": "2026-09-24T02:46:14+00:00"
+  },
+  "81_Generating Sentences from a Continuous Space.pdf": {
+    "title": "Generating Sentences from a Continuous Space",
+    "authors": [
+      [
+        "Samuel R.",
+        "Bowman"
+      ],
+      [
+        "Luke",
+        "Vilnis"
+      ],
+      [
+        "Oriol",
+        "Vinyals"
+      ],
+      [
+        "Andrew",
+        "Dai"
+      ],
+      [
+        "Rafal",
+        "Jozefowicz"
+      ],
+      [
+        "Samy",
+        "Bengio"
+      ]
+    ],
+    "venue": "Proceedings of The 20th SIGNLL Conference on Computational Natural Language Learning",
+    "volume": null,
+    "issue": null,
+    "pages": "10–21",
+    "year": 2016,
+    "doi": "10.18653/v1/k16-1002",
+    "url": "https://doi.org/10.18653/v1/k16-1002",
+    "provider": "crossref",
+    "resolved_title": "Generating Sentences from a Continuous Space",
+    "verified": true,
+    "method": "crossref title search",
+    "note": "doi.org HTTP 302 -> http://aclweb.org/anthology/K16-1002",
+    "checked_at": "2026-09-24T02:46:16+00:00",
+    "verified_at": "2026-09-24T02:46:16+00:00"
+  },
+  "82_SeqGAN Sequence Generative Adversarial Nets with Policy Gradient.pdf": {
+    "title": "SeqGAN: Sequence Generative Adversarial Nets with Policy Gradient",
+    "authors": [
+      [
+        "Lantao",
+        "Yu"
+      ],
+      [
+        "Weinan",
+        "Zhang"
+      ],
+      [
+        "Jun",
+        "Wang"
+      ],
+      [
+        "Yong",
+        "Yu"
+      ]
+    ],
+    "venue": "arXiv",
+    "volume": null,
+    "issue": null,
+    "pages": null,
+    "year": 2016,
+    "doi": "10.48550/arxiv.1609.05473",
+    "url": "https://doi.org/10.48550/arxiv.1609.05473",
+    "provider": "datacite",
+    "resolved_title": "SeqGAN: Sequence Generative Adversarial Nets with Policy Gradient",
+    "verified": true,
+    "method": "arxiv id printed in pdf",
+    "note": "doi.org HTTP 302 -> https://arxiv.org/abs/1609.05473",
+    "checked_at": "2026-09-24T02:46:17+00:00",
+    "verified_at": "2026-09-24T02:46:17+00:00"
+  }
+}

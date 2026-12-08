@@ -1,0 +1,208 @@
+@import "tailwindcss";
+
+/* ---------------------------------------------------------------------------
+   Kraper design tokens. Hydra palette (#302C42 / #211E2E / #8176AF / #C0B7E8)
+   pushed darker for contrast, with three muted signal colours used only for
+   originality states: copy (coral), paraphrase (amber), original (mint).
+--------------------------------------------------------------------------- */
+@theme {
+  --color-ink-950: #0f0d16;
+  --color-ink-900: #15131d;
+  --color-ink-850: #1b1826;
+  --color-ink-800: #211e2e;
+  --color-ink-700: #2a2639;
+  --color-ink-600: #302c42;
+  --color-ink-500: #3d3854;
+  --color-ink-400: #5a5475;
+
+  --color-violet: #8176af;
+  --color-violet-deep: #5f5490;
+  --color-lavender: #c0b7e8;
+  --color-lavender-soft: #dcd6f5;
+  --color-mist: #eeeafb;
+
+  --color-copy: #f2797b;
+  --color-para: #f0c27b;
+  --color-orig: #8fe3c0;
+
+  --color-paper: #f6f4fa;
+  --color-paper-ink: #1d1a27;
+
+  --font-display: var(--font-instrument), ui-serif, Georgia, serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-read: var(--font-newsreader), ui-serif, Georgia, serif;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-marquee: marquee 60s linear infinite;
+  --animate-pulse-dot: pulse-dot 1.6s ease-in-out infinite;
+  --animate-scan: scan 2.4s var(--ease-out-expo) infinite;
+  --animate-shimmer: shimmer 2.2s linear infinite;
+
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+  }
+  @keyframes scan {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
+  }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+}
+
+:root {
+  color-scheme: dark;
+  --line: rgba(192, 183, 232, 0.09);
+  --line-strong: rgba(192, 183, 232, 0.18);
+}
+
+html {
+  background: var(--color-ink-900);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: var(--color-ink-900);
+  color: #ece9f6;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  overflow-x: hidden;
+}
+
+::selection {
+  background: var(--color-lavender);
+  color: var(--color-ink-900);
+}
+
+* {
+  border-color: var(--line);
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(192, 183, 232, 0.12);
+  border-radius: 99px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: rgba(192, 183, 232, 0.22); }
+
+/* Film grain over everything; keeps flat dark surfaces from banding. */
+.grain::before {
+  content: "";
+  position: fixed;
+  inset: -50%;
+  z-index: 100;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@layer components {
+  .hairline { border-color: var(--line); }
+  .hairline-strong { border-color: var(--line-strong); }
+
+  .surface {
+    background: linear-gradient(180deg, rgba(48, 44, 66, 0.55), rgba(33, 30, 46, 0.55));
+    border: 1px solid var(--line);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 20px 40px -24px rgba(0, 0, 0, 0.6);
+  }
+  .surface-solid {
+    background: var(--color-ink-800);
+    border: 1px solid var(--line);
+  }
+
+  .label-mono {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(192, 183, 232, 0.6);
+  }
+
+  .text-gradient {
+    background: linear-gradient(100deg, #f4f1ff 10%, var(--color-lavender) 45%, var(--color-violet) 90%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .shimmer-text {
+    background: linear-gradient(90deg, rgba(192,183,232,0.45) 0%, #fff 50%, rgba(192,183,232,0.45) 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: var(--animate-shimmer);
+  }
+
+  .grid-bg {
+    background-image:
+      linear-gradient(to right, rgba(192,183,232,0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(192,183,232,0.045) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+
+  .focus-ring {
+    outline: none;
+  }
+  .focus-ring:focus-visible {
+    box-shadow: 0 0 0 2px var(--color-ink-900), 0 0 0 4px rgba(192, 183, 232, 0.6);
+  }
+
+  /* Paper sheet typography */
+  .paper-prose {
+    font-family: var(--font-read);
+    color: var(--color-paper-ink);
+    font-size: 16.5px;
+    line-height: 1.72;
+  }
+  .paper-prose p { margin: 0 0 0.9em; text-align: justify; hyphens: auto; }
+  .paper-prose ul, .paper-prose ol { margin: 0 0 0.9em 1.25em; }
+  .paper-prose ul { list-style: disc; }
+  .paper-prose ol { list-style: decimal; }
+  .paper-prose li { margin: 0.2em 0; }
+  .paper-prose strong { font-weight: 600; }
+  .paper-prose .cite { color: #5f5490; font-variant-numeric: tabular-nums; }
+
+  .mark-copy {
+    background: linear-gradient(transparent 62%, rgba(242, 121, 123, 0.38) 62%);
+    text-decoration: underline wavy rgba(214, 70, 74, 0.7);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+  .mark-para {
+    background: linear-gradient(transparent 62%, rgba(240, 194, 123, 0.45) 62%);
+  }
+  .mark-rewrite {
+    background: linear-gradient(transparent 64%, rgba(143, 227, 192, 0.55) 64%);
+    cursor: help;
+  }
+}
+
+@media print {
+  body * { visibility: hidden !important; }
+  #print-root, #print-root * { visibility: visible !important; }
+  #print-root { position: absolute; inset: 0; background: #fff; }
+  .mark-copy, .mark-para, .mark-rewrite { background: none !important; text-decoration: none !important; }
+  @page { margin: 18mm 16mm; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
