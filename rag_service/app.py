@@ -120,14 +120,36 @@ def _warm_up():
         logger.exception("Detector warm-up failed (it will retry on first use)")
 
 
-threading.Thread(target=_warm_up, name='warm-up', daemon=True).start()
+# The warm-up runs in the process that serves requests, started by its first
+# request (Render's health check arrives seconds after boot). It must not start
+# at import: under `gunicorn --preload` (Render's default GUNICORN_CMD_ARGS) the
+# module is imported in the master, which then forks the worker. A thread does
+# not survive a fork, but any lock it held at that instant does, held forever:
+# the rewriter-client lock taken mid-check left every /health in the worker
+# blocked, and the deploy failed its health checks. The start command now also
+# turns preload off; this guard keeps the app safe if it is ever turned back on.
+_warm_up_pid = None
+_warm_up_lock = threading.Lock()
+
+
+@app.before_request
+def _start_warm_up():
+    global _warm_up_pid
+    if _warm_up_pid == os.getpid():
+        return
+    with _warm_up_lock:
+        if _warm_up_pid == os.getpid():
+            return
+        _warm_up_pid = os.getpid()
+    threading.Thread(target=_warm_up, name='warm-up', daemon=True).start()
 
 
 def _pipeline_info():
-    rewriter = get_rewriter_client()
+    # Read from settings, not get_rewriter_client(): /health must answer without
+    # taking a lock or building a client (both values are what that client uses).
     return {
         'generator': {'provider': rag_pipeline.llm_client.provider, 'model': rag_pipeline.llm_client.model_name},
-        'rewriter': {'provider': rewriter.provider, 'model': rewriter.model_name},
+        'rewriter': {'provider': settings.deplag_provider, 'model': settings.deplag_model},
         'detector': {
             'checker': plagiarism.CHECKER_VERSION,
             'embedding_model': settings.EMBEDDING_MODEL,

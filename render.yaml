@@ -30,7 +30,11 @@ services:
       npm run build
     # gthread: /generate and /deplagiarize stream for a minute or two; sync
     # workers would block other requests and be killed at the timeout.
-    startCommand: cd rag_service && gunicorn app:app --bind 0.0.0.0:$PORT --worker-class gthread --workers 1 --threads 8 --timeout 300
+    # Render's default GUNICORN_CMD_ARGS adds --preload, which imports the app in
+    # the master and forks it: ONNX/FAISS thread pools and any lock held by a
+    # boot thread do not survive that fork cleanly. Override it (keeping the
+    # access log) so the app loads in the worker that serves it.
+    startCommand: cd rag_service && GUNICORN_CMD_ARGS="--access-logfile -" gunicorn app:app --bind 0.0.0.0:$PORT --worker-class gthread --workers 1 --threads 8 --timeout 300
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
