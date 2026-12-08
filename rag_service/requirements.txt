@@ -1,6 +1,6 @@
 # Python RAG Service Dependencies
 # Install with: pip install -r requirements.txt
-# Target runtime: Python 3.11 (see render.yaml). Every package is pinned exactly.
+# Target runtime: Python 3.12 (PYTHON_VERSION in render.yaml); 3.11+ works. Every package is pinned exactly.
 
 # Web Framework
 flask==3.1.3

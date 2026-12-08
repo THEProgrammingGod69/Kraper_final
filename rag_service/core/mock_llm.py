@@ -127,6 +127,9 @@ class MockLLMClient:
     def get_provider_info(self):
         return {'provider': 'mock', 'model': self.model_name, 'base_url': 'mock://local', 'role': self.role}
 
+    def probe(self):
+        return {'provider': 'mock', 'model': self.model_name, 'ok': True, 'error': None, 'ms': 0}
+
     def generate(self, system_prompt, user_prompt, max_tokens=1000, temperature=0.3):
         return self.complete(system_prompt, user_prompt, max_tokens, temperature).text
 

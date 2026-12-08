@@ -66,6 +66,31 @@ except Exception:
     logger.exception("Failed to initialize RAG pipeline")
     sys.exit(1)
 
+# Boot-time LLM check (settings.LLM_STARTUP_CHECK): one single-token request per
+# distinct model connection, on a background thread so boot is not delayed. The
+# outcome is logged and reported by /health.
+llm_check = {'status': 'pending' if settings.LLM_STARTUP_CHECK else 'disabled'}
+
+
+def _run_llm_check():
+    results, seen = {}, {}
+    for role, client in (('generator', rag_pipeline.llm_client), ('rewriter', get_rewriter_client())):
+        info = client.get_provider_info()
+        conn = (info['provider'], info['model'], info['base_url'], getattr(getattr(client, 'client', None), 'api_key', None))
+        if conn not in seen:
+            seen[conn] = client.probe()
+        r = results[role] = seen[conn]
+        if r['ok']:
+            logger.info("LLM check (%s): OK, %s %s answered in %dms", role, r['provider'], r['model'], r['ms'])
+        else:
+            logger.error("LLM check (%s): FAILED, %s %s: %s", role, r['provider'], r['model'], r['error'])
+    llm_check.update(results, status='ok' if all(r['ok'] for r in results.values()) else 'failed')
+
+
+if settings.LLM_STARTUP_CHECK:
+    threading.Thread(target=_run_llm_check, name='llm-check', daemon=True).start()
+
+
 def _pipeline_info():
     rewriter = get_rewriter_client()
     return {
@@ -92,6 +117,7 @@ def health_check():
         'auth_mode': resolve_mode() or 'unresolved',
         'storage': settings.storage_mode,
         'pipeline': _pipeline_info(),
+        'llm_check': llm_check,
     }), 200
 
 

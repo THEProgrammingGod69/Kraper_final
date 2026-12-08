@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     # Generic key for openai / openrouter / together (or any provider via LLM_BASE_URL).
     LLM_API_KEY: Optional[str] = None
     LLM_BASE_URL: Optional[str] = None
+    # At boot, send one single-token request per model so a wrong key or model
+    # id shows up in the deploy log and /health, not on the first paper.
+    LLM_STARTUP_CHECK: bool = True
 
     # --- Model II: the de-plagiarizer (core/deplagiarizer.py) ---
     # Detection is the local originality checker (core/plagiarism.py); rewriting

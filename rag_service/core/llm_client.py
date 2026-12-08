@@ -6,6 +6,7 @@ model all come from config.settings, so every caller talks to the same endpoint.
 """
 
 import logging
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -139,6 +140,33 @@ class CloudLLMClient:
             prompt_tokens=getattr(usage, 'prompt_tokens', None),
             completion_tokens=getattr(usage, 'completion_tokens', None),
         )
+
+    def probe(self):
+        """
+        Prove the endpoint, key and model work with one single-token request.
+        No retries, never raises. Returns {provider, model, ok, error, ms}.
+        """
+        started = time.monotonic()
+        out = {'provider': self.provider, 'model': self.model_name}
+        try:
+            _start_gate.wait()
+            self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[{"role": "user", "content": "Reply with OK."}],
+                max_tokens=1,
+                temperature=0,
+            )
+            out.update(ok=True, error=None)
+        except openai.APIStatusError as e:
+            out.update(ok=False, error=f'HTTP {e.status_code}: {e.message}')
+        except Exception as e:
+            out.update(ok=False, error=f'{type(e).__name__}: {e}')
+        if out['error']:
+            # Provider error bodies sometimes echo the key back; never log it.
+            key = self.client.api_key or ''
+            out['error'] = (out['error'].replace(key, '***') if key else out['error'])[:300]
+        out['ms'] = int((time.monotonic() - started) * 1000)
+        return out
 
     def get_provider_info(self):
         """
