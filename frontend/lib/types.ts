@@ -39,6 +39,9 @@ export interface Expansion {
   fields: ExpandedFields;
   removed: { field: string; sentence: string; unsupported: string[] }[];
   restored: { field: string; sentence: string; from: string }[];
+  /** True when the LLM was unavailable and answers were mapped directly. */
+  degraded?: boolean;
+  reason?: string;
 }
 
 export interface ModelRef { provider: string; model: string }

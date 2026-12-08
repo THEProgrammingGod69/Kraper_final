@@ -104,6 +104,7 @@ class GenerationRun:
         expanded_fields = questionnaire.get('expanded')
         if not expanded_fields:
             started = time.monotonic()
+            self._emit('stage', {'stage': 'brief', 'status': 'running'})
             try:
                 expansion = expand_questionnaire(questionnaire)
             except Exception as e:
@@ -111,6 +112,10 @@ class GenerationRun:
                 raise
             self._log_event('input_expansion', None, None, _elapsed_ms(started), None)
             expanded_fields = expansion['fields']
+            self._emit('stage', {'stage': 'brief', 'status': 'done', 'degraded': expansion.get('degraded', False),
+                                 'ms': _elapsed_ms(started)})
+        else:
+            self._emit('stage', {'stage': 'brief', 'status': 'skipped'})
         return merge_for_generation(questionnaire, expanded_fields), expansion
 
     def _persist(self, outcome):
@@ -241,9 +246,14 @@ class GenerationRun:
             questionnaire, expansion = self._expand(self.questionnaire)
 
             # Everything citable, numbered once for the whole paper.
+            self._emit('stage', {'stage': 'retrieve', 'status': 'running'})
             retrieved = self.pipeline.retrieve_all(questionnaire)
             literature = citations.search_literature(questionnaire, relevance=self.pipeline.relevance)
             registry = citations.Registry(retrieved, literature)
+            self._emit('stage', {'stage': 'retrieve', 'status': 'done',
+                                 'passages': sum(len(v) for v in retrieved.values()),
+                                 'literature': len(literature)})
+            self._emit('stage', {'stage': 'draft', 'status': 'running'})
 
             outcomes, texts, failed = [], {}, []
             for outcome in self.pipeline.generate_sections(questionnaire, retrieved, registry):

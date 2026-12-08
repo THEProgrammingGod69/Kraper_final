@@ -34,7 +34,9 @@ def run_originality_pass(pipeline, user_id, paper_id, sections, references=(), l
 
     if not deplagiarize:
         emit('detecting', {})
-        report = checker.check(sections, references, literature)
+        report = checker.check(sections, references, literature,
+                               progress=lambda done, total, heading: emit('detecting', {
+                                   'round': 0, 'done': done, 'total': total, 'heading': heading}))
         summary = originality_summary(report=report)
         _save(user_id, paper_id, report, {'originality': summary})
         db.log_generation_event(user_id, paper_id, 'plagiarism_check', None, None, None,

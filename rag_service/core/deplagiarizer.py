@@ -245,8 +245,9 @@ MUST KEEP EXACTLY: {'; '.join(keep) if keep else 'nothing special'}
 Return JSON only: {{"rewrites": ["...", "...", "..."]}}"""
 
     def _ask(self, t, stricter=None, temperature=0.7):
+        # A failed rewrite only leaves that sentence for the user, so give up sooner.
         result = self.rewriter.complete(SYSTEM_PROMPT, self._prompt(t, stricter),
-                                        max_tokens=900, temperature=temperature)
+                                        max_tokens=900, temperature=temperature, deadline=45.0, attempts=2)
         with self._lock:
             self.tokens['calls'] += 1
             self.tokens['prompt'] += result.prompt_tokens or 0
@@ -347,7 +348,12 @@ Return JSON only: {{"rewrites": ["...", "...", "..."]}}"""
         started = time.monotonic()
         current = {s['section_key']: dict(s) for s in sections}
         self._set_literature(literature)
-        initial = report or self.checker.check(list(current.values()), references, literature)
+        def progress(phase, round_no):
+            return lambda done, total, heading: emit(phase, {'round': round_no, 'done': done, 'total': total,
+                                                             'heading': heading})
+
+        initial = report or self.checker.check(list(current.values()), references, literature,
+                                               progress=progress('detecting', 0))
         emit('detected', {'round': 0, 'summary': initial['summary']})
         report = initial
         changes, rounds, given_up = [], 0, set()
@@ -383,7 +389,8 @@ Return JSON only: {{"rewrites": ["...", "...", "..."]}}"""
                 current[key]['content'] = text
 
             emit('verifying', {'round': rounds})
-            report = self.checker.check(list(current.values()), references, literature)
+            report = self.checker.check(list(current.values()), references, literature,
+                                        progress=progress('verifying', rounds))
             emit('verified', {'round': rounds, 'summary': report['summary']})
 
         rewritten = sum(1 for c in changes if c['status'] == 'rewritten')

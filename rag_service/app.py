@@ -84,11 +84,43 @@ def _run_llm_check():
             logger.info("LLM check (%s): OK, %s %s answered in %dms", role, r['provider'], r['model'], r['ms'])
         else:
             logger.error("LLM check (%s): FAILED, %s %s: %s", role, r['provider'], r['model'], r['error'])
-    llm_check.update(results, status='ok' if all(r['ok'] for r in results.values()) else 'failed')
+    status = 'ok' if all(r['ok'] for r in results.values()) else 'failed'
+    generator = rag_pipeline.llm_client
+    if getattr(generator, 'fallback_model', None):
+        r = results['fallback'] = generator.probe(generator.fallback_model)
+        logger.log(logging.INFO if r['ok'] else logging.ERROR, "LLM check (fallback): %s, %s %s%s",
+                   'OK' if r['ok'] else 'FAILED', r['provider'], r['model'], '' if r['ok'] else f": {r['error']}")
+    llm_check.update(results, status=status)
+    _log_available_models(generator)
 
 
-if settings.LLM_STARTUP_CHECK:
-    threading.Thread(target=_run_llm_check, name='llm-check', daemon=True).start()
+def _log_available_models(client):
+    """One line listing the provider's chat models, to pick MODEL_NAME / LLM_FALLBACK_MODEL from."""
+    if getattr(client, 'provider', 'mock') == 'mock':
+        return
+    try:
+        ids = sorted(m.id for m in client.client.with_options(timeout=15.0).models.list())
+    except Exception as e:
+        logger.info("Provider model list unavailable: %s", e)
+        return
+    families = ('llama', 'gpt-4o', 'gpt-4.1', 'gemini', 'qwen', 'mistral', 'claude', 'deepseek')
+    shown = [i for i in ids if any(f in i.lower() for f in families)]
+    logger.info("Provider offers %d models; chat families: %s", len(ids), ', '.join(shown[:60]))
+
+
+def _warm_up():
+    """Background boot work: LLM check, then load the detector so the first paper does not pay for it."""
+    if settings.LLM_STARTUP_CHECK:
+        _run_llm_check()
+    try:
+        started = time.monotonic()
+        plagiarism.get_checker(rag_pipeline)
+        logger.info("Detector ready in %.1fs", time.monotonic() - started)
+    except Exception:
+        logger.exception("Detector warm-up failed (it will retry on first use)")
+
+
+threading.Thread(target=_warm_up, name='warm-up', daemon=True).start()
 
 
 def _pipeline_info():

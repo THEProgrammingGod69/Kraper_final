@@ -17,10 +17,13 @@ services:
     plan: free
     healthCheckPath: /health
     # 1. Python deps, 2. pre-download the MiniLM embedding model (~90MB) so cold
-    # starts skip it, 3. build the frontend into frontend/out.
+    # starts skip it, 3. pre-embed the corpus sentences for the detector (Model
+    # II would otherwise spend ~7 min on the free CPU on each paper's first
+    # check), 4. build the frontend into frontend/out.
     buildCommand: >-
       pip install -r rag_service/requirements.txt &&
       python rag_service/core/embeddings.py &&
+      python rag_service/core/plagiarism.py build-bank &&
       cd frontend && npm ci --no-audit --no-fund &&
       NEXT_PUBLIC_API_URL=same-origin
       NEXT_PUBLIC_SUPABASE_URL="${NEXT_PUBLIC_SUPABASE_URL:-$SUPABASE_URL}"

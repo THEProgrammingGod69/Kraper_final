@@ -33,6 +33,10 @@ wheels/
 # `python core/plagiarism.py build-index`, never committed.
 /rag_service/data/plagiarism_index/
 /rag_service/data/plagiarism_index.tmp/
+# Pre-embedded corpus sentences: built at deploy time by
+# `python core/plagiarism.py build-bank`, never committed.
+/rag_service/data/sentence_bank/
+/rag_service/data/sentence_bank.tmp/
 
 # Node.js
 node_modules/
