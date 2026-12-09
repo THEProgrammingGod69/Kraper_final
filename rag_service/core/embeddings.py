@@ -7,8 +7,11 @@ Run directly to download the model into EMBEDDING_CACHE_DIR ahead of time
     python core/embeddings.py
 """
 
+import ctypes
 import os
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from langchain_community.embeddings import FastEmbedEmbeddings
@@ -24,6 +27,64 @@ from config.settings import settings  # noqa: E402
 # and got it killed. Batches of 16 and no arena keep each search's memory
 # temporary (a ~25MB peak), at no measurable cost in speed.
 EMBED_BATCH_SIZE = 16
+
+# glibc gives every thread that allocates its own malloc arena and seldom hands
+# freed pages back. With ONNX allocating per call, each of gunicorn's request
+# threads (and each scraper worker thread) that ran the model kept its own
+# ~50-90MB, and the 512MB Render worker died after a handful of searches. So:
+# all embedding runs on one dedicated thread (one arena, and on 0.15 CPU running
+# two at once gains nothing), at most two arenas overall, and freed memory is
+# returned to the OS after each call. No-ops where glibc is absent (Windows, macOS).
+_M_ARENA_MAX = -8
+try:
+    _libc = ctypes.CDLL('libc.so.6') if sys.platform.startswith('linux') else None
+    if _libc is not None:
+        _libc.mallopt(_M_ARENA_MAX, 2)
+except OSError:
+    _libc = None
+
+
+def release_memory():
+    """Give freed heap pages back to the OS (glibc malloc_trim); safe to call any time."""
+    if _libc is not None:
+        try:
+            _libc.malloc_trim(0)
+        except Exception:
+            pass
+
+
+_embed_pool = None
+_embed_pool_pid = None
+_embed_pool_lock = threading.Lock()
+
+
+def _on_embed_thread(fn, *args):
+    """Run fn on the single embedding thread (recreated after a fork) and trim afterwards."""
+    global _embed_pool, _embed_pool_pid
+    if threading.current_thread().name.startswith('embed'):
+        return fn(*args)
+    with _embed_pool_lock:
+        if _embed_pool is None or _embed_pool_pid != os.getpid():
+            _embed_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='embed')
+            _embed_pool_pid = os.getpid()
+        pool = _embed_pool
+
+    def run():
+        try:
+            return fn(*args)
+        finally:
+            release_memory()
+    return pool.submit(run).result()
+
+
+class SerialFastEmbedEmbeddings(FastEmbedEmbeddings):
+    """FastEmbedEmbeddings whose every call runs on the one embedding thread."""
+
+    def embed_documents(self, texts):
+        return _on_embed_thread(super().embed_documents, texts)
+
+    def embed_query(self, text):
+        return _on_embed_thread(super().embed_query, text)
 
 
 def cpu_limit():
@@ -85,7 +146,7 @@ def get_embeddings():
     )
     # model_construct skips the wrapper's validator, which would load a second
     # copy of the model with the arena on.
-    return FastEmbedEmbeddings.model_construct(
+    return SerialFastEmbedEmbeddings.model_construct(
         model_name=settings.EMBEDDING_MODEL,
         cache_dir=str(settings.EMBEDDING_CACHE_DIR),
         batch_size=EMBED_BATCH_SIZE,

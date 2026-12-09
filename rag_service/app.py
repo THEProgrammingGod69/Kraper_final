@@ -41,7 +41,7 @@ from core.auth import require_auth, resolve_mode
 from core.llm_client import get_rewriter_client
 from core.originality import run_originality_pass
 from core import conference_scraper
-from core.embeddings import runtime_info
+from core.embeddings import release_memory, runtime_info
 from core.generation import GenerationRun
 from core.input_expansion import expand_questionnaire
 from core.rag_pipeline import get_rag_pipeline
@@ -146,6 +146,13 @@ def _start_warm_up():
             return
         _warm_up_pid = os.getpid()
     threading.Thread(target=_warm_up, name='warm-up', daemon=True).start()
+
+
+@app.teardown_request
+def _trim_after_post(_exc):
+    """Searches and paper runs parse large JSON and HTML: hand the freed pages back (512MB box)."""
+    if request.method == 'POST':
+        release_memory()
 
 
 def _pipeline_info():
