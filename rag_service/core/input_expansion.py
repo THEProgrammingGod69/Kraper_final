@@ -21,7 +21,7 @@ import re
 
 from tenacity import retry, retry_if_exception_type, stop_after_attempt
 
-from .llm_client import get_llm_client
+from .llm_client import _with_deadline, get_llm_client
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +121,12 @@ class ExpansionError(Exception):
     pass
 
 
+# Wall-clock budget for the whole LLM expansion (retries included). Past it,
+# expand_questionnaire() falls back to direct_expansion() so the Review step
+# and the generation run never wait on a slow provider for long.
+EXPANSION_BUDGET = 50.0
+
+
 def _source_text(answers):
     return '\n'.join(str(answers.get(k) or '') for k in FORM_FIELDS)
 
@@ -214,8 +220,8 @@ def guard_against_loss(fields, answers):
         for sentence in re.split(r'(?<=[.!?])\s+|\n+', text):
             sentence = sentence.strip()
             words = _content_words(sentence)
-            if not words or re.fullmatch(r'[A-Za-z ()]+:', sentence):
-                continue  # blank line or a bare sub-prompt label
+            if not words or re.fullmatch(r'[^.!?:\n]{1,40}:', sentence):
+                continue  # blank line or a bare sub-prompt label ("Workflow (input → output):")
             covered_text = ' '.join(fields.get(t, '') for t in targets)
             covered_words = _content_words(covered_text)
             numbers = [n.replace(',', '') for n in NUMBER_RE.findall(LIST_MARKER_RE.sub('', sentence))]
@@ -274,19 +280,59 @@ def _call_llm(answers):
         user_prompt=_build_user_prompt(answers),
         max_tokens=3000,
         temperature=0.1,
+        # Interactive (the Review step waits on it): fail fast rather than hang;
+        # EXPANSION_BUDGET caps the total.
+        deadline=40.0,
+        attempts=2,
     )
     return _parse_json_object(raw)
 
 
-def expand_questionnaire(answers):
+def direct_expansion(answers):
+    """
+    The brief without an LLM: every answer sentence goes verbatim to the
+    primary field of the answer it came from (the loss guard does exactly
+    that when it starts from empty fields), plus the labelled Approach parts
+    and a summary built from the contribution and results. Less polished than
+    the model's split, but complete, instant and never fabricated.
+    """
+    fields = {key: '' for key in EXPANDED_FIELDS}
+    fields.update(split_labelled_approach(answers.get('approach') or ''))
+    fields, _ = guard_against_loss(fields, answers)
+    # Secondary fields the section prompts lean on; the rules allow the same
+    # sentence in two fields, so mirror the whole answer rather than leave gaps.
+    mirrors = (('key_results', 'results'), ('result_interpretation', 'interpretation'),
+               ('comparison_analysis', 'interpretation'), ('problem_importance', 'problem_statement'),
+               ('related_approaches', 'baselines'), ('future_work', 'limitations_and_future'))
+    for key, source in mirrors:
+        if not fields.get(key):
+            fields[key] = (answers.get(source) or '').strip()
+    if not fields.get('objectives') and (answers.get('contribution') or '').strip():
+        fields['objectives'] = f"- {answers['contribution'].strip()}"
+    summary = ' '.join(s for s in ((answers.get('contribution') or '').strip(),
+                                   (answers.get('results') or '').strip()) if s)
+    fields['conclusion_summary'] = fields.get('conclusion_summary') or summary
+    return fields
+
+
+def expand_questionnaire(answers, fallback=True):
     """
     Map the new form's answers onto the fields the section prompts consume.
 
-    Returns {"fields": {<EXPANDED_FIELDS>: str}, "removed": [...], "restored": [...]}.
-    `fields` holds only derived fields; merge_for_generation() adds the
-    pass-through ones.
+    Returns {"fields": {<EXPANDED_FIELDS>: str}, "removed": [...], "restored": [...],
+    "degraded": bool}. `fields` holds only derived fields; merge_for_generation()
+    adds the pass-through ones. With `fallback`, a failed or timed-out LLM call
+    returns direct_expansion() (degraded=True) instead of raising, so a slow
+    provider can never block the Review step or a generation run.
     """
-    data = _call_llm(answers)
+    try:
+        data = _with_deadline(lambda: _call_llm(answers), EXPANSION_BUDGET) if fallback else _call_llm(answers)
+    except Exception as e:
+        if not fallback:
+            raise
+        logger.warning("Expansion LLM call failed (%s); using the direct mapping instead", e)
+        return {'fields': direct_expansion(answers), 'removed': [], 'restored': [], 'degraded': True,
+                'reason': str(e)[:300]}
 
     expanded = {}
     for key in EXPANDED_FIELDS:
@@ -308,7 +354,7 @@ def expand_questionnaire(answers):
         "Expanded questionnaire: %d/%d fields filled, %d sentence(s) dropped, %d restored",
         sum(1 for v in cleaned.values() if v), len(cleaned), len(removed), len(restored),
     )
-    return {'fields': cleaned, 'removed': removed, 'restored': restored}
+    return {'fields': cleaned, 'removed': removed, 'restored': restored, 'degraded': False}
 
 
 def is_new_format(payload):

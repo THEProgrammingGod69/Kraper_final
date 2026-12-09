@@ -27,8 +27,13 @@ function Toast({ msg, tone, onClose }: { msg: string; tone: 'ok' | 'err'; onClos
 
 /** Live strip shown while Model II runs on an existing paper. */
 function LiveModelTwo({ run }: { run: RunState }) {
-  const label = run.m2phase === 'rewriting' ? `Rewriting ${run.processed}/${run.targets}` : run.m2phase === 'verifying' || run.m2phase === 'verified' ? 'Verifying rewrites' : run.m2phase === 'planning' ? 'Planning targets' : 'Detecting overlap';
-  const pct = run.targets ? (run.processed / run.targets) * 100 : run.m2phase === 'detecting' ? 12 : 30;
+  const scan = run.scan ? ` ${run.scan.done}/${run.scan.total}${run.scan.heading ? ` · ${run.scan.heading}` : ''}` : '';
+  const label = run.m2phase === 'rewriting' ? `Rewriting ${run.processed}/${run.targets}` : run.m2phase === 'verifying' || run.m2phase === 'verified' ? `Verifying rewrites${scan}` : run.m2phase === 'planning' ? 'Planning targets' : `Detecting overlap${scan}`;
+  const scanned = run.scan ? run.scan.done / Math.max(1, run.scan.total) : 0;
+  const pct = run.m2phase === 'detecting' ? 4 + 26 * scanned
+    : run.m2phase === 'planning' ? 32
+      : run.m2phase === 'rewriting' ? 35 + 50 * (run.processed / Math.max(1, run.targets))
+        : run.m2phase === 'verifying' ? 85 + 15 * scanned : 98;
   return (
     <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden border-b hairline">
       <div className="px-5 py-4">

@@ -1,4 +1,5 @@
 import type { Draft, ExpandedKey } from './types';
+import { SAMPLES } from './samples';
 
 export const RESEARCH_TYPES = [
   { value: 'Experimental/Empirical', label: 'Experimental', desc: 'You ran experiments and measured results' },
@@ -96,17 +97,5 @@ export function answersKey(d: Partial<Draft>) {
   return JSON.stringify(formAnswers(d));
 }
 
-export const SAMPLE: Partial<Draft> = {
-  research_topic: 'Detecting fake news on social media with a hybrid CNN-LSTM model',
-  domain: 'Natural Language Processing',
-  research_type: 'Experimental/Empirical',
-  completion_status: 'Completed',
-  problem_statement: 'False news spreads faster than corrections on social platforms and shapes public opinion before fact-checkers can respond. Manual fact-checking does not scale to millions of posts per day, and keyword filters miss reworded claims.',
-  contribution: 'A hybrid CNN-LSTM classifier that reads both the wording of a post and the order of its sentences, reaching 94.2% accuracy on FakeNewsNet while running in 45 ms per article.',
-  approach: 'Overview:\nWord embeddings feed a convolutional layer that picks up local phrasing cues; an LSTM then models how claims unfold across the article.\n\nWorkflow (input → output):\nRaw article → tokenisation and GloVe embeddings → 1D CNN with max pooling → bidirectional LSTM → dense layer → real / fake probability.\n\nAlgorithms & why:\nCNN for n-gram style features, BiLSTM for long-range context, dropout of 0.5 against overfitting.',
-  data_and_tools: 'FakeNewsNet (PolitiFact and GossipCop), 23,196 labelled articles, 80/10/10 split. Python 3.11, TensorFlow 2.15, trained on a single T4 GPU in Google Colab.',
-  baselines: 'Compared against an SVM on TF-IDF features, a plain LSTM, and fine-tuned BERT-base. Earlier work relies on hand-crafted features or ignores sentence order.',
-  results: 'Accuracy 94.2% vs 87.3% for BERT-base and 72.1% for the SVM. F1 0.93. Inference 45 ms per article vs 210 ms for BERT-base.',
-  interpretation: 'Combining local phrasing with sentence order catches reworded claims that keyword models miss, and the smaller model is fast enough for live moderation queues.',
-  limitations_and_future: 'Only English text was tested. Images and user networks are ignored. Next: multilingual training, adding propagation graphs, and testing on newer 2025 datasets.',
-};
+/** The default sample (the studio's "Fill with a sample" button). */
+export const SAMPLE: Partial<Draft> = SAMPLES[0].draft;

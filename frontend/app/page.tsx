@@ -1,7 +1,8 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { ArrowRight, ArrowDown } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, ArrowDown, Zap } from 'lucide-react';
 import DotField from '@/components/fx/DotField';
 import Magnetic from '@/components/fx/Magnetic';
 import Reveal from '@/components/fx/Reveal';
@@ -12,6 +13,7 @@ import TitleMarquee from '@/components/landing/TitleMarquee';
 import Pipeline from '@/components/landing/Pipeline';
 import Bento from '@/components/landing/Bento';
 import Footer from '@/components/site/Footer';
+import SampleCards from '@/components/studio/SampleCards';
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
@@ -37,9 +39,13 @@ export default function Home() {
 
         <div className="relative mx-auto grid max-w-[1400px] items-center gap-14 px-5 pb-24 pt-20 md:px-8 lg:min-h-[calc(100vh-4rem)] lg:grid-cols-[1.05fr_1fr] lg:pb-16 lg:pt-10">
           <div>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1, delay: 0.1 }} className="mb-8 flex items-center gap-3">
-              <span className="h-px w-8 bg-lavender/40" />
-              <span className="label-mono">Dual-model research assistant</span>
+            <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, delay: 0.1, ease }} className="mb-8 flex flex-wrap items-center gap-4">
+              <Link href="#samples" className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-lavender/20 bg-lavender/[0.06] py-1 pl-1 pr-3 text-[12px] text-lavender-soft transition-colors hover:border-lavender/40">
+                <span className="rounded-full bg-lavender px-2 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-900">New</span>
+                One-click sample papers
+                <ArrowRight className="h-3 w-3 transition-transform duration-300 group-hover:translate-x-0.5" />
+              </Link>
+              <span className="label-mono hidden sm:inline">Dual-model research assistant</span>
             </motion.div>
 
             <h1 className="font-display text-[clamp(52px,7.4vw,108px)] leading-[0.95] tracking-[-0.02em] text-white">
@@ -62,6 +68,7 @@ export default function Home() {
               className="mt-10 flex flex-wrap items-center gap-3"
             >
               <Magnetic><Button href="/studio/" size="lg" icon={null}>Start a paper <ArrowRight className="h-4 w-4" /></Button></Magnetic>
+              <Button href="#samples" size="lg" variant="outline"><Zap className="h-4 w-4 text-lavender" />Try a sample paper</Button>
               <Button href="#pipeline" size="lg" variant="ghost">How it works <ArrowDown className="h-4 w-4" /></Button>
             </motion.div>
 
@@ -85,6 +92,27 @@ export default function Home() {
       </section>
 
       <TitleMarquee />
+
+      {/* --------------------------------------------------------- samples */}
+      <section id="samples" className="relative scroll-mt-20 overflow-hidden">
+        <div aria-hidden className="aurora pointer-events-none absolute inset-0 opacity-30" />
+        <div className="relative mx-auto max-w-[1400px] px-5 py-24 md:px-8">
+          <div className="mb-12 grid gap-8 lg:grid-cols-[1fr_1fr] lg:items-end">
+            <Reveal>
+              <p className="label-mono flex items-center gap-2"><Zap className="h-3.5 w-3.5 text-lavender" />Zero typing</p>
+              <h2 className="mt-4 font-display text-[clamp(40px,5vw,68px)] leading-[1] text-white">Pick a topic.<br /><em className="text-gradient pr-2">Watch it write.</em></h2>
+            </Reveal>
+            <Reveal delay={0.1}>
+              <p className="max-w-xl text-[16px] leading-relaxed text-lavender/60">
+                Each sample is a complete questionnaire. One click sends it through the whole pipeline: brief, retrieval,
+                twelve sections, verified references and the Model II originality pass, live. Sample numbers are
+                illustrative, not real results.
+              </p>
+            </Reveal>
+          </div>
+          <SampleCards hrefFor={(s) => `/studio/?sample=${s.id}`} />
+        </div>
+      </section>
 
       {/* -------------------------------------------------------- pipeline */}
       <section id="pipeline" className="relative scroll-mt-20">

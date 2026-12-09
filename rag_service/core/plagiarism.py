@@ -121,6 +121,14 @@ FINGERPRINT_FILE = 'fingerprints.npz'
 SENTENCE_VECTOR_FILE = 'sentence_vectors.npz'
 SECTION_CACHE_SIZE = 96         # analysed sections kept (about 8 papers)
 
+# Sentence bank: every corpus chunk's source_units() embedded ahead of time
+# (python core/plagiarism.py build-bank, run in the Render build). Without it
+# the paraphrase layer embeds ~5-8k chunk sentences on a paper's first check,
+# which took ~7 minutes on Render's free 0.1-CPU instance.
+BANK_VERSION = 1
+BANK_DIRNAME = 'sentence_bank'
+EMBED_CACHE_SIZE = 6000       # paper sentences kept embedded (detect -> verify re-check)
+
 # [3]  [1, 4]  [2-5]: same shapes as core/citations.py
 _CITATION = re.compile(r'\[(\d{1,3}(?:\s*[,–—-]\s*\d{1,3})*)\]')
 _MATH = re.compile(r'\$\$.+?\$\$|\$[^$\n]+\$|\\\[.+?\\\]|\\\(.+?\\\)', re.S)
@@ -322,6 +330,101 @@ class CorpusFingerprints:
                 continue
             counts.update(ids)
         return counts
+
+
+class SentenceBank:
+    """
+    Pre-embedded corpus sentences: unique source_units() across all chunks,
+    their unit vectors (float16, memory-mapped), and each chunk's unit ids.
+    """
+
+    FILES = ('manifest.json', 'units.json', 'chunks.npz', 'vectors.npy')
+
+    def __init__(self, units, offsets, ids, vectors):
+        self.units, self.offsets, self.ids, self.vectors = units, offsets, ids, vectors
+
+    def chunk(self, cid):
+        idx = self.ids[self.offsets[cid]:self.offsets[cid + 1]]
+        if not len(idx):
+            return [], np.zeros((0, self.vectors.shape[1]), np.float32)
+        return [self.units[i] for i in idx], _unit(np.asarray(self.vectors[idx], dtype=np.float32))
+
+    @staticmethod
+    def expected_manifest(chunk_count, index_dir, embedding_model):
+        return {
+            'version': BANK_VERSION, 'chunks': chunk_count, 'embedding_model': embedding_model,
+            'index_sha256': _file_sha256(Path(index_dir) / 'index.faiss'),
+            'units_config': [MIN_SENTENCE_WORDS, LONG_SOURCE_SENTENCE, SOURCE_WINDOW, SOURCE_STRIDE],
+        }
+
+    @classmethod
+    def load(cls, bank_dir, chunk_count, index_dir, embedding_model):
+        bank_dir = Path(bank_dir)
+        try:
+            manifest = json.loads((bank_dir / 'manifest.json').read_text(encoding='utf-8'))
+            want = cls.expected_manifest(chunk_count, index_dir, embedding_model)
+            if {k: manifest.get(k) for k in want} != want:
+                logger.warning("Sentence bank in %s is stale (corpus, model or splitting changed); "
+                               "run core/plagiarism.py build-bank", bank_dir)
+                return None
+            units = json.loads((bank_dir / 'units.json').read_text(encoding='utf-8'))
+            chunks = np.load(bank_dir / 'chunks.npz')
+            vectors = np.load(bank_dir / 'vectors.npy', mmap_mode='r')
+        except FileNotFoundError:
+            logger.warning("No sentence bank in %s: the first check of each paper will be slow "
+                           "(run core/plagiarism.py build-bank)", bank_dir)
+            return None
+        except (OSError, ValueError, KeyError) as e:
+            logger.warning("Could not load sentence bank from %s: %s", bank_dir, e)
+            return None
+        bank = cls(units, chunks['offsets'], chunks['ids'], vectors)
+        logger.info("Sentence bank loaded: %d unique sentences for %d chunks", len(units), chunk_count)
+        return bank
+
+
+def _file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for block in iter(lambda: f.read(1 << 20), b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def build_sentence_bank(store, embeddings, index_dir, bank_dir, embedding_model, batch=256):
+    """Embed every chunk's source units once and write the bank (atomically)."""
+    import os
+    import shutil
+    started = time.monotonic()
+    docs = chunk_texts(store)
+    uniq, ids, offsets = {}, [], [0]
+    for d in docs:
+        for u in source_units(d.page_content):
+            ids.append(uniq.setdefault(u, len(uniq)))
+        offsets.append(len(ids))
+    units = list(uniq)
+    vectors = None
+    for i in range(0, len(units), batch):
+        part = _unit(embeddings.embed_documents(units[i:i + batch])).astype(np.float16)
+        if vectors is None:
+            vectors = np.empty((len(units), part.shape[1]), np.float16)
+        vectors[i:i + len(part)] = part
+        if (i // batch) % 20 == 0:
+            logger.info("sentence bank: %d/%d embedded (%.0fs)", i + len(part), len(units), time.monotonic() - started)
+    if vectors is None:
+        vectors = np.zeros((0, 384), np.float16)
+    bank_dir = Path(bank_dir)
+    tmp = bank_dir.with_name(bank_dir.name + '.tmp')
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    (tmp / 'units.json').write_text(json.dumps(units, ensure_ascii=False), encoding='utf-8')
+    np.savez(tmp / 'chunks.npz', offsets=np.asarray(offsets, np.int64), ids=np.asarray(ids, np.int32))
+    np.save(tmp / 'vectors.npy', vectors)
+    manifest = SentenceBank.expected_manifest(len(docs), index_dir, embedding_model)
+    manifest.update(units=len(units), unit_refs=len(ids), seconds=round(time.monotonic() - started, 1))
+    (tmp / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
+    shutil.rmtree(bank_dir, ignore_errors=True)
+    os.replace(tmp, bank_dir)
+    return manifest
 
 
 def chunk_texts(vectorstore):
@@ -570,17 +673,51 @@ class PlagiarismChecker:
                     self.fingerprints.save(path)
                 except OSError as e:
                     logger.warning("Could not save %s: %s (kept in memory)", path, e)
-        self.sentence_vectors = None
-        if vectorstore:
-            path = Path(index_dir) / SENTENCE_VECTOR_FILE
-            self.sentence_vectors = SentenceVectors.load(path, len(self.docs), _embedding_model_name())
-            if self.sentence_vectors is None:
-                logger.warning("No usable %s: source sentences are embedded on the fly, which makes the first "
-                               "checks slow. Build it with: python core/plagiarism.py build-vectors", path.name)
         self._chunk_sources = {}
         self._sentence_cache = OrderedDict()
         self._section_cache = OrderedDict()
+        self._embed_cache = OrderedDict()
         self._lock = threading.Lock()
+        # Chunk sentences embedded ahead of time: the sentence bank (built in the Render build) when it
+        # is there, else the committed sentence_vectors.npz. Only one is held in memory.
+        self.bank = None
+        self.sentence_vectors = None
+        if vectorstore:
+            from config.settings import settings
+            self.bank = SentenceBank.load(Path(index_dir).parent / BANK_DIRNAME, len(self.docs), index_dir,
+                                          settings.EMBEDDING_MODEL)
+            if self.bank is None:
+                path = Path(index_dir) / SENTENCE_VECTOR_FILE
+                self.sentence_vectors = SentenceVectors.load(path, len(self.docs), _embedding_model_name())
+                if self.sentence_vectors is None:
+                    logger.warning("No usable %s either: source sentences are embedded on the fly, which makes "
+                                   "the first checks slow. Build it with: python core/plagiarism.py build-vectors",
+                                   path.name)
+                else:
+                    logger.info("Using %s for corpus sentence vectors", path.name)
+
+    def _embed(self, texts):
+        """Unit vectors for texts; each distinct text is embedded once (LRU)."""
+        texts = list(texts)
+        with self._lock:
+            missing = list(dict.fromkeys(t for t in texts if t not in self._embed_cache))
+        if missing:
+            fresh = _unit(self.embeddings.embed_documents(missing))
+            with self._lock:
+                for t, v in zip(missing, fresh):
+                    self._embed_cache[t] = v
+                while len(self._embed_cache) > EMBED_CACHE_SIZE:
+                    self._embed_cache.popitem(last=False)
+        with self._lock:
+            rows = []
+            for t in texts:
+                v = self._embed_cache.get(t)
+                if v is None:            # evicted meanwhile by another thread
+                    v = _unit(self.embeddings.embed_documents([t]))[0]
+                else:
+                    self._embed_cache.move_to_end(t)
+                rows.append(v)
+        return np.vstack(rows) if rows else np.zeros((0, 1), np.float32)
 
     # ------------------------------------------------------------- sources
 
@@ -596,6 +733,8 @@ class PlagiarismChecker:
 
     def _source_sentences(self, cache_key, source):
         """(sentences, unit vectors) of a source, embedded once and cached."""
+        if self.bank is not None and cache_key.startswith('chunk:'):
+            return self.bank.chunk(int(cache_key[6:]))
         with self._lock:
             hit = self._sentence_cache.get(cache_key)
             if hit is not None:
@@ -699,7 +838,7 @@ class PlagiarismChecker:
         the best cross-encoder probability (None when it did not run). No
         decision is made here; is_paraphrase() applies the thresholds.
         """
-        vectors = _unit(self.embeddings.embed_documents(list(texts)))
+        vectors = self._embed(texts)
         neighbours = [[] for _ in texts]
         if self.store is not None:
             distances, positions = self.store.index.search(vectors, PARAPHRASE_NEIGHBOURS)
@@ -796,11 +935,12 @@ class PlagiarismChecker:
 
     # ---------------------------------------------------------------- report
 
-    def check(self, sections, references=(), literature=()):
+    def check(self, sections, references=(), literature=(), progress=None):
         """
         sections:   [{section_key, heading, content}]
         references: paper_references rows ({position, title, doi, ...})
         literature: works shown to the model ({title, doi, abstract})
+        progress:   optional callback(done, total, heading), after each section
         Returns the report dict (JSON-serialisable).
         """
         started = time.monotonic()
@@ -824,7 +964,9 @@ class PlagiarismChecker:
         total_shingles = 0
         verdicts = Counter()
 
-        for s in sections:
+        for n_done, s in enumerate(sections, 1):
+            if progress and n_done > 1:
+                progress(n_done - 1, len(sections), sections[n_done - 2].get('heading'))
             key, content = s.get('section_key'), (s.get('content') or '').strip()
             if key in SKIP_SECTIONS:
                 skipped.append({'section_key': key, 'heading': s.get('heading'), 'reason': SKIP_SECTIONS[key]})
@@ -1106,6 +1248,16 @@ if __name__ == '__main__':
         print(f"  build time      {stats['seconds']}")
         print(f"  build peak RAM  {stats.get('build_peak_rss_mb')} MB  (embedding batch {stats.get('embed_batch')})")
         print(f"  RAM when loaded {load['arrays_mb']} MB of arrays, process grew {load['rss_delta_mb']} MB, loaded in {load['load_seconds']} s")
+    elif command == 'build-bank':
+        store, embeddings, index_dir = _load_store()
+        from config.settings import settings
+        bank_dir = Path(index_dir).parent / BANK_DIRNAME
+        chunks = len(chunk_texts(store))
+        if '--force' not in sys.argv and SentenceBank.load(bank_dir, chunks, index_dir, settings.EMBEDDING_MODEL):
+            print(f'Sentence bank in {bank_dir} is current; --force rebuilds')
+        else:
+            m = build_sentence_bank(store, embeddings, index_dir, bank_dir, settings.EMBEDDING_MODEL)
+            print(f"Sentence bank: {m['units']} unique sentences for {m['chunks']} chunks in {m['seconds']}s -> {bank_dir}")
     elif command == 'download':
         from core.embeddings import get_embeddings
         get_embeddings()
@@ -1141,4 +1293,4 @@ if __name__ == '__main__':
                 print(f"    text:   {section['content'][m['start']:m['end']][:160]}")
                 print(f"    source: {m['source_text'][:160]}")
     else:
-        print('usage: python core/plagiarism.py build-index [--force] | build | build-vectors | download | check FILE.txt | calibrate [FILE.jsonl] | make-dataset [N]')
+        print('usage: python core/plagiarism.py build-index [--force] | build-bank [--force] | build | build-vectors | download | check FILE.txt | calibrate [FILE.jsonl] | make-dataset [N]')

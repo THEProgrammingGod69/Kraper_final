@@ -69,11 +69,90 @@ except Exception:
     logger.exception("Failed to initialize RAG pipeline")
     sys.exit(1)
 
+# Boot-time LLM check (settings.LLM_STARTUP_CHECK): one single-token request per
+# distinct model connection, on a background thread so boot is not delayed. The
+# outcome is logged and reported by /health.
+llm_check = {'status': 'pending' if settings.LLM_STARTUP_CHECK else 'disabled'}
+
+
+def _run_llm_check():
+    results, seen = {}, {}
+    for role, client in (('generator', rag_pipeline.llm_client), ('rewriter', get_rewriter_client())):
+        info = client.get_provider_info()
+        conn = (info['provider'], info['model'], info['base_url'], getattr(getattr(client, 'client', None), 'api_key', None))
+        if conn not in seen:
+            seen[conn] = client.probe()
+        r = results[role] = seen[conn]
+        if r['ok']:
+            logger.info("LLM check (%s): OK, %s %s answered in %dms", role, r['provider'], r['model'], r['ms'])
+        else:
+            logger.error("LLM check (%s): FAILED, %s %s: %s", role, r['provider'], r['model'], r['error'])
+    status = 'ok' if all(r['ok'] for r in results.values()) else 'failed'
+    generator = rag_pipeline.llm_client
+    if getattr(generator, 'fallback_model', None):
+        r = results['fallback'] = generator.probe(generator.fallback_model)
+        logger.log(logging.INFO if r['ok'] else logging.ERROR, "LLM check (fallback): %s, %s %s%s",
+                   'OK' if r['ok'] else 'FAILED', r['provider'], r['model'], '' if r['ok'] else f": {r['error']}")
+    llm_check.update(results, status=status)
+    _log_available_models(generator)
+
+
+def _log_available_models(client):
+    """One line listing the provider's chat models, to pick MODEL_NAME / LLM_FALLBACK_MODEL from."""
+    if getattr(client, 'provider', 'mock') == 'mock':
+        return
+    try:
+        ids = sorted(m.id for m in client.client.with_options(timeout=15.0).models.list())
+    except Exception as e:
+        logger.info("Provider model list unavailable: %s", e)
+        return
+    families = ('llama', 'gpt-4o', 'gpt-4.1', 'gemini', 'qwen', 'mistral', 'claude', 'deepseek')
+    shown = [i for i in ids if any(f in i.lower() for f in families)]
+    logger.info("Provider offers %d models; chat families: %s", len(ids), ', '.join(shown[:60]))
+
+
+def _warm_up():
+    """Background boot work: LLM check, then load the detector so the first paper does not pay for it."""
+    if settings.LLM_STARTUP_CHECK:
+        _run_llm_check()
+    try:
+        started = time.monotonic()
+        plagiarism.get_checker(rag_pipeline)
+        logger.info("Detector ready in %.1fs", time.monotonic() - started)
+    except Exception:
+        logger.exception("Detector warm-up failed (it will retry on first use)")
+
+
+# The warm-up runs in the process that serves requests, started by its first
+# request (Render's health check arrives seconds after boot). It must not start
+# at import: under `gunicorn --preload` (Render's default GUNICORN_CMD_ARGS) the
+# module is imported in the master, which then forks the worker. A thread does
+# not survive a fork, but any lock it held at that instant does, held forever:
+# the rewriter-client lock taken mid-check left every /health in the worker
+# blocked, and the deploy failed its health checks. The start command now also
+# turns preload off; this guard keeps the app safe if it is ever turned back on.
+_warm_up_pid = None
+_warm_up_lock = threading.Lock()
+
+
+@app.before_request
+def _start_warm_up():
+    global _warm_up_pid
+    if _warm_up_pid == os.getpid():
+        return
+    with _warm_up_lock:
+        if _warm_up_pid == os.getpid():
+            return
+        _warm_up_pid = os.getpid()
+    threading.Thread(target=_warm_up, name='warm-up', daemon=True).start()
+
+
 def _pipeline_info():
-    rewriter = get_rewriter_client()
+    # Read from settings, not get_rewriter_client(): /health must answer without
+    # taking a lock or building a client (both values are what that client uses).
     return {
         'generator': {'provider': rag_pipeline.llm_client.provider, 'model': rag_pipeline.llm_client.model_name},
-        'rewriter': {'provider': rewriter.provider, 'model': rewriter.model_name},
+        'rewriter': {'provider': settings.deplag_provider, 'model': settings.deplag_model},
         'detector': {
             'checker': plagiarism.CHECKER_VERSION,
             'embedding_model': settings.EMBEDDING_MODEL,
@@ -95,6 +174,7 @@ def health_check():
         'auth_mode': resolve_mode() or 'unresolved',
         'storage': settings.storage_mode,
         'pipeline': _pipeline_info(),
+        'llm_check': llm_check,
     }), 200
 
 

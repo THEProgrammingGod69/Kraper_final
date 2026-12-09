@@ -3,19 +3,23 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Plus, RotateCcw, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import {
+  ArrowLeft, ArrowRight, Check, ChevronDown, Clock, Library, Plus, RotateCcw, Sparkles, Trash2, Wand2, Zap,
+} from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Choice from '@/components/ui/Choice';
 import Toggle from '@/components/ui/Toggle';
 import { Counter, Input, Label, Textarea } from '@/components/ui/Field';
 import RunConsole, { applyEvent, initialRun, type RunState } from '@/components/studio/RunConsole';
-import { useDraft } from '@/lib/draft';
+import SampleCards from '@/components/studio/SampleCards';
+import { EMPTY_DRAFT, useDraft } from '@/lib/draft';
 import { useEngine, needsSignIn } from '@/lib/engine';
 import { api, stream, ApiError } from '@/lib/api';
 import {
   COMPLETION, EXPANDED_GROUPS, RESEARCH_TYPES, SAMPLE, answersKey, formAnswers, isHypothetical, missingForStep, suggestDomain,
 } from '@/lib/questionnaire';
-import { FORMATS, type Draft, type ExpandedKey, type FormattingMode } from '@/lib/types';
+import { sampleById, type Sample } from '@/lib/samples';
+import { FORMATS, type Draft, type ExpandedFields, type ExpandedKey, type FormattingMode } from '@/lib/types';
 
 const STEPS = [
   { title: 'Your work', sub: 'Topic, problem, contribution' },
@@ -27,45 +31,54 @@ const STEPS = [
 
 const ease = [0.16, 1, 0.3, 1] as const;
 
+/** Elapsed seconds since `since` (null = stopped), ticking once a second. */
+function useSeconds(since: number | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === null) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [since]);
+  return since === null ? 0 : Math.max(0, Math.floor((now - since) / 1000));
+}
+
 export default function StudioPage() {
   const router = useRouter();
   const { draft, step, setStep, set, patch, expansion, setExpansion, deplagiarize, setDeplagiarize, format, setFormat, reset } = useDraft();
   const { config, userEmail } = useEngine();
   const [hydrated, setHydrated] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
-  const [expanding, setExpanding] = useState(false);
+  const [expandingSince, setExpandingSince] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState<RunState | null>(null);
+  const [runSample, setRunSample] = useState<Sample | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const expandAbort = useRef<AbortController | null>(null);
+  const lastRun = useRef<{ answers: Draft; expanded: ExpandedFields | null; sample: Sample | null } | null>(null);
 
-  useEffect(() => { setHydrated(true); }, []);
-  useEffect(() => () => abortRef.current?.abort(), []);
-  useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); setShowMissing(false); }, [step]);
-
+  const expanding = expandingSince !== null;
+  const running = !!run && !run.done && !run.error;
   const missing = step <= 2 ? missingForStep(step, draft) : [];
   const stepDone = (i: number) => i <= 2 && missingForStep(i, draft).length === 0;
   const key = answersKey(draft);
   const signInNeeded = needsSignIn(config, userEmail);
+
+  useEffect(() => { setHydrated(true); }, []);
+  useEffect(() => () => { abortRef.current?.abort(); expandAbort.current?.abort(); }, []);
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); setShowMissing(false); }, [step]);
 
   const next = () => {
     if (missing.length) { setShowMissing(true); return; }
     setStep(step + 1);
   };
 
-  // Entering Review: (re)build the structured brief when the answers changed.
-  useEffect(() => {
-    if (!hydrated || step !== 3 || expanding) return;
-    if (expansion?.key === key) return;
-    setExpanding(true); setError(null);
-    api.expand({ authors: draft.authors, ...formAnswers(draft) })
-      .then((e) => setExpansion({ ...e, key }))
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setExpanding(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, hydrated, key]);
-
-  const generate = async () => {
-    if (!expansion) return;
+  /** Stream one generation run. `expanded` null = the server builds the brief itself. */
+  const startRun = async (answers: Draft, expanded: ExpandedFields | null, sample: Sample | null = null) => {
+    if (running) return;
+    expandAbort.current?.abort();
+    lastRun.current = { answers, expanded, sample };
+    setRunSample(sample);
     setStep(4);
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -73,9 +86,12 @@ export default function StudioPage() {
     setRun(state);
     try {
       await stream('/generate', {
-        authors: draft.authors, ...formAnswers(draft), expanded: expansion.fields, deplagiarize, formatting_mode: format,
+        authors: answers.authors, ...formAnswers(answers), ...(expanded ? { expanded } : {}), deplagiarize, formatting_mode: format,
       }, ({ event, data }) => { state = applyEvent(state, event, data); setRun(state); }, ctrl.signal);
-      if (!state.done && !state.error) { state = { ...state, error: 'The connection closed early. Your paper may still be finishing; check the library.' }; setRun(state); }
+      if (!state.done && !state.error) {
+        state = { ...state, error: 'The connection closed early. Your paper may still be finishing; check the library.' };
+        setRun(state);
+      }
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
       state = { ...state, error: e instanceof ApiError ? e.message : 'Generation failed' };
@@ -83,104 +99,220 @@ export default function StudioPage() {
     }
   };
 
+  const generate = () => expansion && startRun(draft, expansion.fields);
+
+  const launchSample = (sample: Sample) => {
+    if (running) return;
+    if (signInNeeded) { router.push(`/login/?next=${encodeURIComponent(`/studio/?sample=${sample.id}`)}`); return; }
+    const answers: Draft = { ...EMPTY_DRAFT, ...sample.draft } as Draft;
+    patch(answers);
+    setExpansion(null);
+    startRun(answers, null, sample);
+  };
+
+  // /studio/?sample=<id> (from the landing page) starts that sample at once.
+  useEffect(() => {
+    if (!hydrated || !config) return;
+    const id = new URLSearchParams(window.location.search).get('sample');
+    const sample = sampleById(id);
+    if (!sample) return;
+    window.history.replaceState(null, '', '/studio/');
+    launchSample(sample);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, config]);
+
+  // Entering Review: (re)build the structured brief when the answers changed.
+  const buildBrief = () => {
+    expandAbort.current?.abort();
+    const ctrl = new AbortController();
+    expandAbort.current = ctrl;
+    setExpandingSince(Date.now()); setError(null);
+    api.expand({ authors: draft.authors, ...formAnswers(draft) }, ctrl.signal)
+      .then((e) => setExpansion({ ...e, key }))
+      .catch((e: Error) => { if (e.name !== 'AbortError') setError(e.message); })
+      .finally(() => { if (expandAbort.current === ctrl) setExpandingSince(null); });
+  };
+  useEffect(() => {
+    if (!hydrated || step !== 3 || expanding) return;
+    if (expansion?.key === key) return;
+    buildBrief();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, hydrated, key]);
+  // Leaving Review cancels a pending brief.
+  useEffect(() => {
+    if (step !== 3 && expandAbort.current) { expandAbort.current.abort(); expandAbort.current = null; setExpandingSince(null); }
+  }, [step]);
+
   if (!hydrated) return <div className="min-h-screen" />;
 
+  const progress = Math.min(step, 4) / 4;
+
   return (
-    <div className="mx-auto max-w-[1400px] px-5 pb-24 pt-24 md:px-8">
-      <div className="grid gap-10 lg:grid-cols-[260px_1fr]">
-        {/* ------------------------------------------------------ rail */}
-        <aside className="lg:sticky lg:top-24 lg:h-[calc(100vh-7rem)]">
-          <p className="label-mono">New paper</p>
-          <h1 className="mt-3 font-display text-[40px] leading-[1] text-white">The <em className="text-lavender">studio</em></h1>
-          <ol className="mt-8 space-y-1">
-            {STEPS.map((s, i) => {
-              const active = i === step;
-              const reachable = i < step || (i <= 3 && [0, 1, 2].slice(0, i).every(stepDone)) || (i === 4 && run);
-              return (
-                <li key={s.title}>
-                  <button
-                    disabled={!reachable || (step === 4 && !!run && !run.done && !run.error)}
-                    onClick={() => setStep(i)}
-                    className={`focus-ring group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${active ? 'bg-white/[0.05]' : 'hover:bg-white/[0.025]'} disabled:cursor-not-allowed disabled:opacity-50`}
-                  >
-                    <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border font-mono text-[11px] ${active ? 'border-lavender/50 text-white' : stepDone(i) ? 'border-orig/30 text-orig' : 'hairline text-lavender/50'}`}>
-                      {stepDone(i) && !active ? <Check className="h-3.5 w-3.5" /> : String(i + 1).padStart(2, '0')}
-                    </span>
-                    <span>
-                      <span className={`block text-[13.5px] ${active ? 'text-white' : 'text-lavender/70'}`}>{s.title}</span>
-                      <span className="block text-[11.5px] text-lavender/40">{s.sub}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-          {step <= 2 && (
-            <div className="mt-8 space-y-2 border-t hairline pt-6">
-              <button onClick={() => patch(SAMPLE)} className="flex items-center gap-2 text-[12.5px] text-lavender/60 hover:text-white"><Wand2 className="h-3.5 w-3.5" />Fill with a sample paper</button>
-              <button onClick={() => { if (confirm('Clear every answer?')) reset(); }} className="flex items-center gap-2 text-[12.5px] text-lavender/40 hover:text-copy"><RotateCcw className="h-3.5 w-3.5" />Start over</button>
-              <p className="pt-2 text-[11.5px] text-lavender/35">Answers are saved in this browser as you type.</p>
+    <div className="relative">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[520px] overflow-hidden">
+        <div className="aurora absolute inset-0 opacity-40" />
+      </div>
+      <div className="relative mx-auto max-w-[1400px] px-5 pb-24 pt-24 md:px-8">
+        <div className="grid gap-10 lg:grid-cols-[260px_1fr]">
+          {/* ------------------------------------------------------ rail */}
+          <aside className="lg:sticky lg:top-24 lg:h-[calc(100vh-7rem)]">
+            <p className="label-mono">New paper</p>
+            <h1 className="mt-3 font-display text-[40px] leading-[1] text-white">The <em className="text-gradient pr-1">studio</em></h1>
+            <div className="relative mt-8">
+              <div aria-hidden className="absolute bottom-5 left-[25px] top-5 w-px bg-white/[0.06]" />
+              <motion.div aria-hidden className="absolute left-[25px] top-5 w-px origin-top bg-gradient-to-b from-lavender to-orig"
+                style={{ height: 'calc(100% - 2.5rem)' }} animate={{ scaleY: progress }} transition={{ type: 'spring', stiffness: 80, damping: 20 }} />
+              <ol className="relative space-y-1">
+                {STEPS.map((s, i) => {
+                  const active = i === step;
+                  const reachable = i < step || (i <= 3 && [0, 1, 2].slice(0, i).every(stepDone)) || (i === 4 && run);
+                  return (
+                    <li key={s.title}>
+                      <button
+                        disabled={!reachable || running}
+                        onClick={() => setStep(i)}
+                        className="focus-ring group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-white/[0.025] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {active && <motion.span layoutId="rail-active" className="absolute inset-0 rounded-xl border border-lavender/15 bg-white/[0.05]" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
+                        <span className={`relative grid h-7 w-7 shrink-0 place-items-center rounded-lg border bg-ink-900 font-mono text-[11px] transition-colors duration-300 ${active ? 'border-lavender/60 text-white shadow-[0_0_16px_-4px_rgba(192,183,232,0.7)]' : stepDone(i) ? 'border-orig/30 text-orig' : 'hairline text-lavender/50'}`}>
+                          {stepDone(i) && !active ? <Check className="h-3.5 w-3.5" /> : String(i + 1).padStart(2, '0')}
+                        </span>
+                        <span className="relative">
+                          <span className={`block text-[13.5px] ${active ? 'text-white' : 'text-lavender/70'}`}>{s.title}</span>
+                          <span className="block text-[11.5px] text-lavender/40">{s.sub}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
             </div>
-          )}
-        </aside>
-
-        {/* ------------------------------------------------------ body */}
-        <section className="min-w-0">
-          <AnimatePresence mode="wait">
-            <motion.div key={step} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.45, ease }}>
-              {step === 0 && <StepWork draft={draft} set={set} />}
-              {step === 1 && <StepMethod draft={draft} set={set} />}
-              {step === 2 && <StepFindings draft={draft} set={set} />}
-              {step === 3 && (
-                <StepReview
-                  loading={expanding} error={error} expansion={expansion}
-                  onField={(k, v) => expansion && setExpansion({ ...expansion, fields: { ...expansion.fields, [k]: v } })}
-                  deplagiarize={deplagiarize} setDeplagiarize={setDeplagiarize}
-                  format={format} setFormat={setFormat}
-                  rewriter={config?.pipeline.rewriter.model}
-                  retry={() => setExpansion(null)}
-                />
-              )}
-              {step === 4 && run && (
-                <div>
-                  <Header index="05" title={run.done ? 'Your paper is ready' : run.error && !run.paperId ? 'Generation stopped' : 'Writing your paper'} sub={draft.research_topic} />
-                  <RunConsole run={run} topic={draft.research_topic} rewriter={config?.pipeline.rewriter.model} onOpen={() => run.paperId && router.push(`/paper/?id=${run.paperId}`)} />
-                </div>
-              )}
-            </motion.div>
-          </AnimatePresence>
-
-          {step <= 3 && (
-            <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t hairline pt-6">
-              <Button variant="ghost" onClick={() => setStep(Math.max(0, step - 1))} disabled={step === 0}><ArrowLeft className="h-4 w-4" />Back</Button>
-              <div className="flex items-center gap-4">
-                <AnimatePresence>
-                  {showMissing && missing.length > 0 && (
-                    <motion.p initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="max-w-md text-right text-[12.5px] text-para">
-                      Still needed: {missing.join(', ')}
-                    </motion.p>
-                  )}
-                </AnimatePresence>
-                {step < 3 ? (
-                  <Button onClick={next}>Continue<ArrowRight className="h-4 w-4" /></Button>
-                ) : signInNeeded ? (
-                  <Button href="/login/?next=/studio/">Sign in to generate</Button>
-                ) : (
-                  <Button onClick={generate} disabled={!expansion || expanding} size="lg"><Sparkles className="h-4 w-4" />Generate paper</Button>
-                )}
+            {step <= 2 && (
+              <div className="mt-8 space-y-2 border-t hairline pt-6">
+                <button onClick={() => launchSample(sampleById('fake-news')!)} className="flex items-center gap-2 text-[12.5px] text-lavender hover:text-white"><Zap className="h-3.5 w-3.5" />Generate a sample paper now</button>
+                <button onClick={() => patch(SAMPLE)} className="flex items-center gap-2 text-[12.5px] text-lavender/60 hover:text-white"><Wand2 className="h-3.5 w-3.5" />Fill the form with a sample</button>
+                <button onClick={() => { if (confirm('Clear every answer?')) reset(); }} className="flex items-center gap-2 text-[12.5px] text-lavender/40 hover:text-copy"><RotateCcw className="h-3.5 w-3.5" />Start over</button>
+                <p className="pt-2 text-[11.5px] text-lavender/35">Answers are saved in this browser as you type.</p>
               </div>
-            </div>
-          )}
-        </section>
+            )}
+          </aside>
+
+          {/* ------------------------------------------------------ body */}
+          <section className="min-w-0">
+            <AnimatePresence mode="wait">
+              <motion.div key={step} initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }} animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }} exit={{ opacity: 0, y: -10, filter: 'blur(4px)' }} transition={{ duration: 0.45, ease }}>
+                {step === 0 && (
+                  <>
+                    <QuickStart compact={!!draft.research_topic.trim()} onPick={launchSample} disabled={running} />
+                    <StepWork draft={draft} set={set} />
+                  </>
+                )}
+                {step === 1 && <StepMethod draft={draft} set={set} />}
+                {step === 2 && <StepFindings draft={draft} set={set} />}
+                {step === 3 && (
+                  <StepReview
+                    since={expandingSince} error={error} expansion={expansion}
+                    onField={(k, v) => expansion && setExpansion({ ...expansion, fields: { ...expansion.fields, [k]: v } })}
+                    deplagiarize={deplagiarize} setDeplagiarize={setDeplagiarize}
+                    format={format} setFormat={setFormat}
+                    rewriter={config?.pipeline.rewriter.model}
+                    retry={buildBrief}
+                    skip={signInNeeded ? undefined : () => startRun(draft, null)}
+                  />
+                )}
+                {step === 4 && run && (
+                  <div>
+                    <Header
+                      index="05"
+                      title={run.done ? 'Your paper is ready' : run.error && !run.paperId ? 'Generation stopped' : 'Writing your paper'}
+                      sub={(lastRun.current?.answers.research_topic) || draft.research_topic}
+                      badge={runSample ? 'Sample paper · illustrative numbers' : undefined}
+                    />
+                    <RunConsole
+                      run={run}
+                      topic={lastRun.current?.answers.research_topic || draft.research_topic}
+                      rewriter={config?.pipeline.rewriter.model}
+                      onOpen={() => run.paperId && router.push(`/paper/?id=${run.paperId}`)}
+                      onRetry={lastRun.current ? () => { const r = lastRun.current!; setRun(null); startRun(r.answers, r.expanded, r.sample); } : undefined}
+                    />
+                  </div>
+                )}
+                {step === 4 && !run && (
+                  <div>
+                    <Header index="05" title="Your last run is on the server" sub="Runs keep going when the page closes, and every section is saved as it finishes." />
+                    <div className="surface flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
+                      <p className="max-w-xl text-[14px] text-lavender/60">Open the library to read it, or start a new paper.</p>
+                      <div className="flex gap-3">
+                        <Button href="/library/" variant="outline"><Library className="h-4 w-4" />Library</Button>
+                        <Button onClick={() => setStep(0)}><Plus className="h-4 w-4" />New paper</Button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+
+            {step <= 3 && (
+              <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t hairline pt-6">
+                <Button variant="ghost" onClick={() => setStep(Math.max(0, step - 1))} disabled={step === 0}><ArrowLeft className="h-4 w-4" />Back</Button>
+                <div className="flex items-center gap-4">
+                  <AnimatePresence>
+                    {showMissing && missing.length > 0 && (
+                      <motion.p initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }} className="max-w-md text-right text-[12.5px] text-para">
+                        Still needed: {missing.join(', ')}
+                      </motion.p>
+                    )}
+                  </AnimatePresence>
+                  {step < 3 ? (
+                    <Button onClick={next}>Continue<ArrowRight className="h-4 w-4" /></Button>
+                  ) : signInNeeded ? (
+                    <Button href="/login/?next=/studio/">Sign in to generate</Button>
+                  ) : (
+                    <Button onClick={generate} disabled={!expansion || expanding} size="lg"><Sparkles className="h-4 w-4" />Generate paper</Button>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );
 }
 
-function Header({ index, title, sub }: { index: string; title: string; sub?: string }) {
+function QuickStart({ compact, onPick, disabled }: { compact: boolean; onPick: (s: Sample) => void; disabled: boolean }) {
+  const [open, setOpen] = useState(!compact);
+  return (
+    <div className="glow-card relative mb-10 overflow-hidden rounded-3xl">
+      <div aria-hidden className="aurora pointer-events-none absolute inset-0 opacity-50" />
+      <div className="relative p-6 md:p-7">
+        <button type="button" onClick={() => setOpen(!open)} className="flex w-full flex-wrap items-center justify-between gap-4 text-left">
+          <span>
+            <span className="label-mono flex items-center gap-2 !text-lavender"><Zap className="h-3.5 w-3.5" />Just want to see it work?</span>
+            <span className="mt-2 block font-display text-[clamp(24px,2.6vw,32px)] leading-tight text-white">Generate a sample paper in one click.</span>
+            <span className="mt-1.5 block text-[13.5px] text-lavender/55">Pick a topic and watch both models write, cite and de-plagiarize it. No questions. Sample numbers are illustrative.</span>
+          </span>
+          <ChevronDown className={`h-5 w-5 text-lavender/60 transition-transform duration-500 ${open ? 'rotate-180' : ''}`} />
+        </button>
+        <AnimatePresence initial={false}>
+          {open && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.5, ease }} className="overflow-hidden">
+              <SampleCards className="pt-6" onPick={onPick} disabled={disabled} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+function Header({ index, title, sub, badge }: { index: string; title: string; sub?: string; badge?: string }) {
   return (
     <div className="mb-10">
-      <p className="font-mono text-[12px] text-violet">{index}</p>
+      <p className="flex items-center gap-3 font-mono text-[12px] text-violet">
+        {index}
+        {badge && <span className="rounded-full border border-para/25 bg-para/[0.06] px-2.5 py-0.5 text-[10.5px] uppercase tracking-wider text-para">{badge}</span>}
+      </p>
       <h2 className="mt-2 font-display text-[clamp(34px,4vw,52px)] leading-[1.02] text-white">{title}</h2>
       {sub && <p className="mt-3 max-w-2xl text-[15px] text-lavender/55">{sub}</p>}
     </div>
@@ -308,11 +440,23 @@ function StepFindings({ draft, set }: { draft: Draft; set: SetFn }) {
   );
 }
 
-function StepReview({ loading, error, expansion, onField, deplagiarize, setDeplagiarize, format, setFormat, rewriter, retry }: {
-  loading: boolean; error: string | null; expansion: ReturnType<typeof useDraft.getState>['expansion'];
+const BRIEF_STEPS = [
+  'Reading your problem statement',
+  'Splitting the approach into method fields',
+  'Copying every number exactly as you gave it',
+  'Checking nothing was added that you did not write',
+  'Filling the related-work and results fields',
+];
+
+function StepReview({ since, error, expansion, onField, deplagiarize, setDeplagiarize, format, setFormat, rewriter, retry, skip }: {
+  since: number | null; error: string | null; expansion: ReturnType<typeof useDraft.getState>['expansion'];
   onField: (k: ExpandedKey, v: string) => void; deplagiarize: boolean; setDeplagiarize: (v: boolean) => void;
-  format: FormattingMode; setFormat: (f: FormattingMode) => void; rewriter?: string; retry: () => void;
+  format: FormattingMode; setFormat: (f: FormattingMode) => void; rewriter?: string;
+  retry: () => void; skip?: () => void;
 }) {
+  const loading = since !== null;
+  const seconds = useSeconds(since);
+  const slow = seconds >= 20;
   return (
     <div className="space-y-5">
       <Header index="04" title="Review the brief" sub="This is exactly what each section prompt will see. Edit anything; nothing is written until you press Generate." />
@@ -345,36 +489,71 @@ function StepReview({ loading, error, expansion, onField, deplagiarize, setDepla
       </div>
 
       {loading && (
-        <div className="surface rounded-2xl p-8">
-          <p className="shimmer-text text-[15px] font-medium">Model I is structuring your notes…</p>
-          <div className="mt-6 space-y-3">{[80, 95, 60, 88].map((w, i) => <div key={i} className="h-3 rounded bg-white/[0.04]" style={{ width: `${w}%` }} />)}</div>
+        <div className="glow-card relative overflow-hidden rounded-2xl p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <AnimatePresence mode="wait">
+              <motion.p key={Math.floor(seconds / 3) % BRIEF_STEPS.length} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.35 }} className="shimmer-text text-[15px] font-medium">
+                Model I · {BRIEF_STEPS[Math.floor(seconds / 3) % BRIEF_STEPS.length]}…
+              </motion.p>
+            </AnimatePresence>
+            <span className="flex items-center gap-1.5 font-mono text-[12px] text-lavender/50"><Clock className="h-3.5 w-3.5" />{seconds}s</span>
+          </div>
+          <div className="mt-6 space-y-3">
+            {[80, 95, 60, 88, 72].map((w, i) => (
+              <div key={i} className="relative h-3 overflow-hidden rounded bg-white/[0.04]" style={{ width: `${w}%` }}>
+                <span className="sweep absolute inset-0" style={{ animationDelay: `${i * 0.15}s` }} />
+              </div>
+            ))}
+          </div>
+          <AnimatePresence>
+            {slow && (
+              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t hairline pt-5">
+                  <p className="max-w-lg text-[13px] text-lavender/60">The model is slower than usual. Kraper switches to a direct mapping of your answers after about 50 s, or you can skip this step: the brief is then built during generation.</p>
+                  {skip && <Button variant="outline" onClick={skip}><Zap className="h-4 w-4" />Skip review and generate</Button>}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       )}
       {error && !loading && (
-        <div className="rounded-2xl border border-copy/30 bg-copy/5 p-6 text-[14px] text-copy">
-          {error} <button onClick={retry} className="ml-2 underline">Try again</button>
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-copy/30 bg-copy/5 p-6">
+          <p className="text-[14px] text-copy">{error}</p>
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={retry}><RotateCcw className="h-4 w-4" />Try again</Button>
+            {skip && <Button onClick={skip}><Zap className="h-4 w-4" />Generate anyway</Button>}
+          </div>
         </div>
       )}
       {expansion && !loading && (
         <>
+          {expansion.degraded && (
+            <div className="rounded-2xl border border-para/25 bg-para/[0.04] p-5 text-[13px] text-lavender-soft/80">
+              <p className="font-medium text-para">Model I did not answer in time, so your answers were mapped to the brief directly.</p>
+              <p className="mt-1 text-lavender/60">Nothing was invented and nothing was dropped. You can edit the fields, generate as is, or <button onClick={retry} className="underline hover:text-white">ask the model again</button>.</p>
+            </div>
+          )}
           {expansion.removed.length > 0 && (
             <div className="rounded-2xl border border-para/25 bg-para/[0.04] p-5 text-[13px] text-lavender-soft/80">
               <p className="font-medium text-para">{expansion.removed.length} sentence{expansion.removed.length === 1 ? ' was' : 's were'} dropped because they added details you never gave:</p>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-lavender/60">{expansion.removed.slice(0, 4).map((r, i) => <li key={i}>{r.sentence}</li>)}</ul>
             </div>
           )}
-          {EXPANDED_GROUPS.map((g) => (
-            <Block key={g.title}>
-              <p className="label-mono mb-5">{g.title}</p>
-              <div className="grid gap-5 md:grid-cols-2">
-                {g.fields.map(([k, label]) => (
-                  <div key={k}>
-                    <Label htmlFor={k}>{label}</Label>
-                    <Textarea id={k} minRows={2} value={expansion.fields[k] ?? ''} onChange={(e) => onField(k, e.target.value)} placeholder="Left empty: the paper will not mention it." />
-                  </div>
-                ))}
-              </div>
-            </Block>
+          {EXPANDED_GROUPS.map((g, gi) => (
+            <motion.div key={g.title} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: gi * 0.06, duration: 0.5, ease }}>
+              <Block>
+                <p className="label-mono mb-5">{g.title}</p>
+                <div className="grid gap-5 md:grid-cols-2">
+                  {g.fields.map(([k, label]) => (
+                    <div key={k}>
+                      <Label htmlFor={k}>{label}</Label>
+                      <Textarea id={k} minRows={2} value={expansion.fields[k] ?? ''} onChange={(e) => onField(k, e.target.value)} placeholder="Left empty: the paper will not mention it." />
+                    </div>
+                  ))}
+                </div>
+              </Block>
+            </motion.div>
           ))}
         </>
       )}

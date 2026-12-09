@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
-// Fully static build (out/): deployed as a Render Static Site, so the frontend
-// never cold-starts. Every page talks to the Flask API from the browser.
+// Fully static build (out/). On Render it is built into the same web service
+// and served by Flask (rag_service/app.py), so pages and API share one origin.
 const nextConfig: NextConfig = {
   output: "export",
   trailingSlash: true,

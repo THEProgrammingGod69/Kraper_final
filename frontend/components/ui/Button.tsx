@@ -14,7 +14,7 @@ const sizes: Record<Size, string> = {
   lg: 'h-12 px-6 text-[15px] rounded-2xl',
 };
 const variants: Record<Variant, string> = {
-  primary: 'bg-lavender text-ink-900 hover:bg-mist shadow-[0_0_0_1px_rgba(255,255,255,0.2)_inset,0_10px_30px_-12px_rgba(192,183,232,0.6)] hover:shadow-[0_0_0_1px_rgba(255,255,255,0.3)_inset,0_14px_40px_-12px_rgba(192,183,232,0.8)] active:scale-[0.98]',
+  primary: 'btn-shine bg-lavender text-ink-900 hover:bg-mist shadow-[0_0_0_1px_rgba(255,255,255,0.2)_inset,0_10px_30px_-12px_rgba(192,183,232,0.6)] hover:shadow-[0_0_0_1px_rgba(255,255,255,0.3)_inset,0_14px_40px_-12px_rgba(192,183,232,0.8)] active:scale-[0.98]',
   ghost: 'text-lavender-soft/80 hover:text-white hover:bg-white/[0.04]',
   outline: 'border hairline-strong text-lavender-soft hover:border-lavender/40 hover:text-white hover:bg-white/[0.03]',
   subtle: 'bg-ink-700/70 text-lavender-soft border hairline hover:bg-ink-600 hover:text-white',
