@@ -17,10 +17,29 @@ sys.path.append(str(Path(__file__).parent.parent))
 from config.settings import settings  # noqa: E402
 
 
+# ONNX Runtime normally keeps the working memory of the largest batch it has run
+# (its CPU arena) and never hands it back. With fastembed's default of 256 texts a
+# batch, the first journal or idea search grew the 512MB Render worker by ~250MB
+# and got it killed. Batches of 16 and no arena keep each search's memory
+# temporary (a ~25MB peak), at no measurable cost in speed.
+EMBED_BATCH_SIZE = 16
+
+
 def get_embeddings():
-    return FastEmbedEmbeddings(
+    from fastembed import TextEmbedding
+
+    model = TextEmbedding(
         model_name=settings.EMBEDDING_MODEL,
         cache_dir=str(settings.EMBEDDING_CACHE_DIR),
+        enable_cpu_mem_arena=False,
+    )
+    # model_construct skips the wrapper's validator, which would load a second
+    # copy of the model with the arena on.
+    return FastEmbedEmbeddings.model_construct(
+        model_name=settings.EMBEDDING_MODEL,
+        cache_dir=str(settings.EMBEDDING_CACHE_DIR),
+        batch_size=EMBED_BATCH_SIZE,
+        model=model,
     )
 
 
