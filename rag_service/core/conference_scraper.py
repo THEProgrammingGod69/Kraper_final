@@ -30,10 +30,13 @@ domain-fit note. It cannot set any other field, and text mentioning a date,
 number, ranking or index is discarded.
 """
 
+import copy
 import json
 import logging
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 from typing import Optional
@@ -57,9 +60,14 @@ WIKICFP_PAGES = 3            # 20 events per page
 # Organisers' links come from one extra page per event. WikiCFP resets
 # connections when crawled hard, so this is capped, short-timeout, time-boxed,
 # and abandoned after consecutive failures (the link is then just unknown).
-WIKICFP_DETAIL_LIMIT = 12
-WIKICFP_DETAIL_TIMEOUT = 5.0
-WIKICFP_DETAIL_BUDGET = 20.0     # seconds for all event pages together
+WIKICFP_DETAIL_LIMIT = 10
+WIKICFP_DETAIL_TIMEOUT = 4.0
+WIKICFP_DETAIL_BUDGET = 6.0      # seconds for all event pages together (fetched 3 at a time)
+WIKICFP_DETAIL_WORKERS = 3
+# Rows past the budget get their link on click instead: /go/wikicfp/<id>
+# resolves the organisers' link then (resolve_link) and redirects to it.
+WIKICFP_CACHE_TTL = 600          # a topic's WikiCFP rows, shared with the journal finder
+BLOCKED_RETRY = 6 * 3600         # skip a source this long after it answered with an anti-bot page
 VENUE_LIMIT = 15             # OpenAlex / DBLP venues kept per query
 DESCRIBE_LIMIT = 20
 # Cosine similarity (MiniLM) of venue name to topic. Measured for "computer
@@ -69,7 +77,11 @@ MIN_VENUE_SIMILARITY = 0.35
 _JOURNAL = re.compile(r'\bjournal\b', re.I)
 
 _USER_AGENT = 'Kraper-RAG/1.0 (academic conference finder)'
-_throttles = {'www.wikicfp.com': Throttle(1.0), 'dblp.org': Throttle(1.0)}   # polite crawling
+_throttles = {'www.wikicfp.com': Throttle(0.5), 'dblp.org': Throttle(1.0)}   # polite crawling
+_wikicfp_cache = {}               # query -> (fetched_at, venues, status)
+_link_cache = {}                  # WikiCFP event id -> organisers' link (or None)
+_blocked_until = {}               # source -> time.time() before which it is not asked again
+_cache_lock = threading.Lock()
 
 
 # =============================================================================
@@ -271,7 +283,19 @@ def _wikicfp_pages(url, params_for_page, errors):
 
 
 def search_wikicfp(query):
-    """Category page first; full-text search only if the category has nothing."""
+    """Category page first; full-text search only if the category has nothing. Cached briefly."""
+    with _cache_lock:
+        hit = _wikicfp_cache.get(query)
+    if hit and time.time() - hit[0] < WIKICFP_CACHE_TTL:
+        return copy.deepcopy(hit[1]), copy.deepcopy(hit[2])
+    venues, status = _search_wikicfp(query)
+    if venues:
+        with _cache_lock:
+            _wikicfp_cache[query] = (time.time(), copy.deepcopy(venues), copy.deepcopy(status))
+    return venues, status
+
+
+def _search_wikicfp(query):
     errors = []
     venues = _wikicfp_pages(WIKICFP_CATEGORY, lambda p: {'conference': query, 'page': p + 1}, errors)
     how = 'category'
@@ -285,19 +309,39 @@ def search_wikicfp(query):
     return venues, SourceStatus('ok', len(venues), f'via {how}' + (f"; {'; '.join(errors)}" if errors else ''))
 
 
+def resolve_link(event_id):
+    """The organisers' link of a WikiCFP event (cached), or None. Raises on fetch failure."""
+    event_id = str(event_id)
+    with _cache_lock:
+        if event_id in _link_cache:
+            return _link_cache[event_id]
+    link = organiser_link(f'{WIKICFP}/cfp/servlet/event.showcfp?eventid={event_id}')
+    with _cache_lock:
+        _link_cache[event_id] = link
+    return link
+
+
 def add_organiser_links(venues):
-    """Organisers' link from the WikiCFP event page, for the soonest-deadline rows being kept."""
-    started, failures = time.monotonic(), 0
-    for venue in [v for v in venues if 'wikicfp' in v.sources and not v.website][:WIKICFP_DETAIL_LIMIT]:
-        if failures >= 2 or time.monotonic() - started > WIKICFP_DETAIL_BUDGET:
-            logger.info("Stopped fetching WikiCFP event pages (failures=%d)", failures)
-            break
+    """
+    Organisers' link from the WikiCFP event page for the soonest-deadline rows,
+    a few at a time within WIKICFP_DETAIL_BUDGET seconds. The rest are resolved
+    when someone opens them (/go/wikicfp/<id>).
+    """
+    todo = [v for v in venues if 'wikicfp' in v.sources and not v.website][:WIKICFP_DETAIL_LIMIT]
+    if not todo:
+        return
+
+    def fetch(venue):
         try:
-            venue.website = organiser_link(venue.sources['wikicfp']['url'])
-            failures = 0
+            venue.website = resolve_link(venue.sources['wikicfp']['id'])
         except Exception as e:
-            failures += 1
             logger.info("WikiCFP event page %s: %s", venue.sources['wikicfp']['url'], e)
+
+    pool = ThreadPoolExecutor(max_workers=WIKICFP_DETAIL_WORKERS, thread_name_prefix='wikicfp')
+    done, pending = wait([pool.submit(fetch, v) for v in todo], timeout=WIKICFP_DETAIL_BUDGET)
+    pool.shutdown(wait=False, cancel_futures=True)
+    if pending:
+        logger.info("WikiCFP event pages: %d fetched, %d left to resolve on click", len(done), len(pending))
 
 
 # =============================================================================
@@ -305,12 +349,17 @@ def add_organiser_links(venues):
 # =============================================================================
 
 def search_dblp(query):
+    if time.time() < _blocked_until.get('dblp', 0):
+        return [], SourceStatus('blocked', detail='dblp.org answered with an anti-bot challenge page recently; '
+                                                  'not asked again for a few hours')
     try:
-        response = _get(DBLP_VENUES, {'q': query, 'format': 'json', 'h': 30})
+        response = _get(DBLP_VENUES, {'q': query, 'format': 'json', 'h': 30}, timeout=8.0)
     except Exception as e:
         return [], SourceStatus('failed', detail=str(e))
     if 'json' not in response.headers.get('content-type', ''):
         blocked = "not a bot" in response.text[:2000].lower()
+        if blocked:
+            _blocked_until['dblp'] = time.time() + BLOCKED_RETRY
         return [], SourceStatus('blocked' if blocked else 'failed',
                                 detail='dblp.org answered with an anti-bot challenge page' if blocked
                                 else f'HTTP {response.status_code}, non-JSON response')
@@ -439,9 +488,12 @@ def find_conferences(domain, today=None, relevance=None, with_descriptions=True)
     query = normalize_query(domain)
     today = today or date.today()
 
-    openalex, s_openalex = search_openalex(query)
-    wikicfp, s_wikicfp = search_wikicfp(query)
-    dblp, s_dblp = search_dblp(query)
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix='conf-source') as pool:
+        f_openalex, f_wikicfp, f_dblp = (pool.submit(search_openalex, query), pool.submit(search_wikicfp, query),
+                                         pool.submit(search_dblp, query))
+        openalex, s_openalex = f_openalex.result()
+        wikicfp, s_wikicfp = f_wikicfp.result()
+        dblp, s_dblp = f_dblp.result()
     sources = {'openalex': s_openalex, 'wikicfp': s_wikicfp, 'dblp': s_dblp}
     for name, s in sources.items():
         logger.info("Conference source %s for %r: %s (%d)%s", name, query, s.status, s.count,
@@ -462,9 +514,14 @@ def find_conferences(domain, today=None, relevance=None, with_descriptions=True)
 
     working = [s for s in sources.values() if s.status in ('ok', 'empty')]
     status = 'unavailable' if not working else ('ok' if len(working) == len(sources) else 'partial')
+    # The LLM descriptions and the organisers' links are independent: run them together.
+    describer = threading.Thread(target=describe, args=(kept, domain), daemon=True) \
+        if kept and with_descriptions else None
+    if describer:
+        describer.start()
     add_organiser_links(kept)
-    if kept and with_descriptions:
-        describe(kept, domain)
+    if describer:
+        describer.join(timeout=30)
     return RefreshResult(status, kept, {k: asdict(v) for k, v in sources.items()}, expired, journals, off_topic)
 
 

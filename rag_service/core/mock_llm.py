@@ -143,10 +143,22 @@ class MockLLMClient:
             text = self._expand(user_prompt)
         elif 'You are writing the **' in user_prompt:
             text = self._section(user_prompt)
+        elif user_prompt.startswith('IDEA CHECK'):
+            text = self._idea_check(user_prompt)
         else:
             text = 'This is an offline demo response. Configure an LLM provider for real output.'
         words = len(user_prompt.split())
         return LLMResult(text=text, prompt_tokens=words, completion_tokens=len(text.split()))
+
+    def _idea_check(self, prompt):
+        title = re.search(r'^Title: (.*)$', prompt, re.M)
+        title = title.group(1).strip() if title else 'the project'
+        return json.dumps({
+            'feasibility': 7, 'impact': 6, 'clarity': 6,
+            'summary': f'Offline demo assessment of "{title}". Configure an LLM provider for a real judgement.',
+            'strengths': ['Clear practical motivation'], 'risks': ['Demo mode: no real assessment was made'],
+            'differentiate': ['Compare against the closest works listed below on the same dataset'],
+        })
 
     # -------------------------------------------------------------- expansion
 

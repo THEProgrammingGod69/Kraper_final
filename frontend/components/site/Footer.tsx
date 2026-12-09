@@ -17,6 +17,8 @@ export default function Footer() {
             <li><Link href="/studio/" className="hover:text-white">Studio</Link></li>
             <li><Link href="/library/" className="hover:text-white">Library</Link></li>
             <li><Link href="/conferences/" className="hover:text-white">Conference radar</Link></li>
+            <li><Link href="/journals/" className="hover:text-white">Journal finder</Link></li>
+            <li><Link href="/recommend/" className="hover:text-white">Idea recommender</Link></li>
             <li><Link href="/#pipeline" className="hover:text-white">How the pipeline works</Link></li>
           </ul>
         </div>

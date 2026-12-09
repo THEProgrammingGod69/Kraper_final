@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ArrowUpRight, CalendarClock, Loader2, MapPin, RefreshCw, Search } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Reveal from '@/components/fx/Reveal';
-import { api } from '@/lib/api';
+import { api, wikicfpLink } from '@/lib/api';
 import { useDraft } from '@/lib/draft';
 import { useEngine, needsSignIn } from '@/lib/engine';
 import type { Conference } from '@/lib/types';
@@ -17,8 +17,23 @@ function daysUntil(iso: string | null) {
   return Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000);
 }
 
+/**
+ * The address that opens the conference itself: the organisers' site when known; for a WikiCFP
+ * call, the server looks the organisers' link up on click; otherwise a search that lands on the
+ * venue's first result.
+ */
+function venueLink(c: Conference): { href: string; label: string } {
+  if (c.website) return { href: c.website, label: 'Visit website' };
+  const wikicfp = c.raw?.sources?.wikicfp;
+  if (wikicfp?.id) return { href: wikicfpLink(wikicfp.id), label: 'Visit website' };
+  const q = `${c.acronym ? `${c.acronym} ` : ''}${c.name} conference`;
+  return { href: `https://duckduckgo.com/?q=${encodeURIComponent(`! ${q}`)}`, label: 'Find website' };
+}
+
 function ConferenceCard({ c, i }: { c: Conference; i: number }) {
   const left = daysUntil(c.submission_deadline);
+  const link = venueLink(c);
+  const cfp = c.raw?.sources?.wikicfp?.url;
   const urgent = left !== null && left >= 0 && left <= 21;
   return (
     <motion.article initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.035, 0.5), duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
@@ -29,7 +44,7 @@ function ConferenceCard({ c, i }: { c: Conference; i: number }) {
           {c.ranking && <span className="rounded-md border hairline px-2 py-0.5 font-mono text-[10.5px] text-lavender/60">rank {c.ranking}</span>}
           {c.h_index != null && <span className="font-mono text-[10.5px] text-lavender/40">h-index {c.h_index}</span>}
         </div>
-        <h3 className="mt-3 font-display text-[22px] leading-tight text-white">{c.name}</h3>
+        <h3 className="mt-3 font-display text-[22px] leading-tight text-white"><a href={link.href} target="_blank" rel="noreferrer" className="hover:underline">{c.name}</a></h3>
         {c.description && <p className="mt-2 line-clamp-2 text-[13px] leading-relaxed text-lavender/55">{c.description}</p>}
         <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[12.5px] text-lavender/55">
           {(c.dates_text || c.starts_on) && <span className="flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5 text-lavender/35" />{c.dates_text || c.starts_on}</span>}
@@ -44,11 +59,12 @@ function ConferenceCard({ c, i }: { c: Conference; i: number }) {
             : <p className="text-[13px] text-lavender/60">{c.deadline_text || 'not announced'}</p>}
           {c.submission_deadline && <p className="mt-1 font-mono text-[10.5px] text-lavender/40">{new Date(c.submission_deadline).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</p>}
         </div>
-        {c.website && (
-          <a href={c.website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12.5px] text-lavender/70 hover:text-white">
-            Website <ArrowUpRight className="h-3.5 w-3.5" />
+        <div className="flex flex-col items-end gap-1.5">
+          <a href={link.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-lg border hairline px-3 py-1.5 text-[12.5px] text-lavender/80 transition-colors hover:border-lavender/40 hover:text-white">
+            {link.label} <ArrowUpRight className="h-3.5 w-3.5" />
           </a>
-        )}
+          {cfp && <a href={cfp} target="_blank" rel="noreferrer" className="text-[11.5px] text-lavender/45 hover:text-white">Call for papers</a>}
+        </div>
       </div>
     </motion.article>
   );
@@ -99,7 +115,7 @@ export default function ConferencesPage() {
       <div className="mt-12">
         {error && <p className="rounded-xl border border-copy/25 bg-copy/5 px-4 py-3 text-[13px] text-copy">{error}</p>}
         {loading && !result && (
-          <p className="flex items-center gap-2 font-mono text-[12px] text-lavender/50"><Loader2 className="h-3.5 w-3.5 animate-spin" />querying calendars… the first search for a field can take 20–40 s</p>
+          <p className="flex items-center gap-2 font-mono text-[12px] text-lavender/50"><Loader2 className="h-3.5 w-3.5 animate-spin" />querying calendars… the first search for a field takes about 10 s</p>
         )}
         <AnimatePresence mode="wait">
           {result && (

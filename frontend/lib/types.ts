@@ -199,5 +199,39 @@ export interface Conference {
   location: string | null; dates_text: string | null; starts_on: string | null; ends_on: string | null;
   submission_deadline: string | null; deadline_text: string | null; website: string | null;
   impact_factor: number | null; h_index: number | null; ranking: string | null; source: string;
-  raw?: { description_source?: string; sources?: Record<string, { url?: string }> };
+  raw?: { description_source?: string; sources?: Record<string, { url?: string; id?: string }> };
+}
+
+// ---- Idea check (recommender) ---------------------------------------------
+export interface SimilarWork {
+  title: string; year: number | null; venue: string | null; cited_by: number | null; url: string | null;
+  similarity: number | null; source: string; abstract: string;
+}
+export interface IdeaCheck {
+  title: string; domain: string; overall: number;
+  verdict: 'worth_doing' | 'refine' | 'reconsider'; verdict_label: string;
+  scores: { novelty: number; activity: number | null; feasibility?: number; impact?: number; clarity?: number };
+  weights: Record<string, number>;
+  novelty: { tier: 'near_duplicate' | 'close' | 'related' | 'novel'; label: string; closest_similarity: number | null; close_matches: number; candidates_checked: number };
+  similar: SimilarWork[];
+  activity: { series: { year: number; works: number }[]; total: number; growth: number | null; score: number } | null;
+  assessment: { feasibility: number; impact: number; clarity: number; summary: string; strengths: string[]; risks: string[]; differentiate: string[] } | null;
+  notes: string[]; duration_ms?: number;
+}
+
+// ---- Journal finder ---------------------------------------------------------
+export interface Journal {
+  name: string; publisher: string | null; issn: string[]; homepage: string | null; link: string | null;
+  h_index: number | null; mean_citedness_2y: number | null; works_count: number | null;
+  open_access: boolean | null; apc_usd: number | null; subjects: string[]; sources: Record<string, string>;
+  relevance?: number;
+}
+export interface JournalCall {
+  name: string; acronym: string | null; submission_deadline: string | null; deadline_text: string | null;
+  website: string | null; wikicfp_id: string; wikicfp_url: string;
+}
+export interface JournalResult {
+  status: string; query: string; journals: Journal[]; calls: JournalCall[];
+  sources: Record<string, { status: string; count: number; detail: string | null }>;
+  cached?: boolean; message?: string; duration_ms?: number;
 }

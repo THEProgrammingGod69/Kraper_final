@@ -1,7 +1,8 @@
 import { guestId } from './guest';
 import { supabase } from './supabase';
 import type {
-  Conference, Deplagiarization, Expansion, FormattingMode, Originality, PaperDetail, PaperListItem, PublicConfig, Report,
+  Conference, Deplagiarization, Expansion, FormattingMode, IdeaCheck, JournalResult, Originality, PaperDetail, PaperListItem,
+  PublicConfig, Report,
 } from './types';
 
 /**
@@ -148,6 +149,12 @@ export const api = {
   check: (id: string) => request<Report>('POST', `/papers/${id}/plagiarism`, {}),
   conferences: (domain: string, refresh = false) =>
     request<{ status: string; data: Conference[]; count: number; message?: string }>('POST', '/conferences', { domain, refresh }),
+  journals: (domain: string, refresh = false) => request<JournalResult>('POST', '/journals', { domain, refresh }),
+  ideaCheck: (body: { title: string; description: string; domain?: string }) =>
+    request<IdeaCheck>('POST', '/api/recommendations/analyze', body),
 };
+
+/** Opens a WikiCFP call's own website (the server looks up the organisers' link, else WikiCFP). */
+export const wikicfpLink = (eventId: string | number) => `${API_BASE}/go/wikicfp/${eventId}`;
 
 export type DeplagDone = { originality: Originality; deplagiarization: Deplagiarization | null; report: Report; sections: Record<string, string> };

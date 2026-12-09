@@ -14,6 +14,8 @@ const LINKS = [
   { href: '/studio/', label: 'Studio' },
   { href: '/library/', label: 'Library' },
   { href: '/conferences/', label: 'Conferences' },
+  { href: '/journals/', label: 'Journals' },
+  { href: '/recommend/', label: 'Recommender' },
 ];
 
 export default function Nav() {
