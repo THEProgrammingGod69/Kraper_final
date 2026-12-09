@@ -91,6 +91,39 @@ function inline(content: string, start: number, end: number, marks: Mark[], keyB
 const LIST_ITEM = /^\s*(?:[-*•]|\d+[.)])\s+/;
 const HEADING = /^\s*(?:#{1,4}\s+(.+)|([A-H])\.\s+([A-Z][^.\n]{2,80})|\d{1,2}(?:\.\d{1,2})+\.?\s+([A-Z][^\n]{2,80}))\s*$/;
 const FIGURE = /^\s*\*{0,2}\[IMAGE SUGGESTION:\s*(.+?)\]\*{0,2}\s*$/i;
+/** A markdown rule or setext underline: dropped (core/figures/blocks.py does the same for the PDF). */
+const RULE = /^\s*([-=_*~])(?:\s*\1){2,}\s*$/;
+/** A display equation on one line, optionally numbered: $$ ... $$ (3) */
+const DISPLAY_LINE = /^\s*(?:\$\$(.+?)\$\$|\\\[(.+?)\\\])\s*(?:\(\d{1,3}\))?\s*[.,]?\s*$/;
+const MATH_SPAN = 40;
+
+/** Display math starting at lines[i]: one line, or "$$", "\begin{aligned}", rows, "\end{aligned}", "$$". */
+function displayMath(lines: { text: string }[], i: number): { tex: string; last: number } | null {
+  const first = lines[i].text;
+  const one = first.match(DISPLAY_LINE);
+  if (one) return { tex: (one[1] ?? one[2]).trim(), last: i };
+  const t = first.trim();
+  const closer = t.startsWith('$$') ? '$$' : t.startsWith('\\[') ? '\\]' : null;
+  if (!closer) return null;
+  const parts = [t.slice(2)];
+  for (let j = i + 1; j < Math.min(lines.length, i + MATH_SPAN); j++) {
+    const at = lines[j].text.indexOf(closer);
+    if (at >= 0) {
+      parts.push(lines[j].text.slice(0, at));
+      const tex = parts.join('\n').trim();
+      return tex ? { tex, last: j } : null;
+    }
+    parts.push(lines[j].text);
+  }
+  return null;
+}
+
+/** A short line underlined with === or --- (a setext heading). */
+function isSetext(line: string, next: string | undefined) {
+  const t = line.trim();
+  return !!next && RULE.test(next) && '=-'.includes(next.trim()[0]) && t.split(/\s+/).length <= 12
+    && !/[.;:,]$/.test(t) && !LIST_ITEM.test(line);
+}
 
 function TableFloat({ item, ctx }: { item: FigureItem; ctx: FloatCtx }) {
   const t = item.table!;
@@ -171,12 +204,26 @@ export function renderSection(content: string, marks: Mark[] = [], keyBase = 's'
       return;
     }
 
-    lines.forEach((l, li) => {
-      if (!l.text.trim()) return;
+    for (let li = 0; li < lines.length; li++) {
+      const l = lines[li];
+      if (!l.text.trim() || RULE.test(l.text)) continue;
+      const dm = displayMath(lines, li);
+      if (dm) {
+        // Inline mode in \displaystyle: KaTeX can then break a long equation after a relation or
+        // operator, where display mode would overflow a 340px IEEE column.
+        out.push(<div key={`${keyBase}-${bi}-${li}`} className="math-display" dangerouslySetInnerHTML={{ __html: mathHtml(`\\displaystyle ${dm.tex}`) }} />);
+        li = dm.last;
+        continue;
+      }
+      if (isSetext(l.text, lines[li + 1]?.text)) {
+        out.push(<h4 key={`${keyBase}-${bi}-${li}`} className="mb-2 mt-4 font-read text-[16px] italic text-[#2c2740]">{l.text.trim().replace(/^#+\s*/, '').replace(/\*+/g, '')}</h4>);
+        li += 1;
+        continue;
+      }
       const fl = l.text.match(FLOAT_LINE);
       if (fl) {
         out.push(<Float key={`${keyBase}-${bi}-${li}`} id={fl[2]} ctx={ctx} keyBase={`${keyBase}-${bi}-${li}`} />);
-        return;
+        continue;
       }
       const f = l.text.match(FIGURE);
       if (f) {
@@ -186,20 +233,20 @@ export function renderSection(content: string, marks: Mark[] = [], keyBase = 's'
             <span className="mb-1 block font-mono text-[10.5px] uppercase tracking-wider">Figure placeholder {fig}</span>{f[1]}
           </figure>,
         );
-        return;
+        continue;
       }
       const h = l.text.match(HEADING);
       if (h && lines.length <= 2) {
         out.push(<h4 key={`${keyBase}-${bi}-${li}`} className="mb-2 mt-4 font-read text-[16px] italic text-[#2c2740]">{h[1] ?? h[4] ?? `${h[2]}. ${h[3]}`}</h4>);
-        return;
+        continue;
       }
       if (LIST_ITEM.test(l.text)) {
         const strip = l.text.match(LIST_ITEM)![0].length;
         out.push(<ul key={`${keyBase}-${bi}-${li}`}><li>{inline(content, l.start + strip, l.end, marks, `${keyBase}-${bi}-${li}`, ctx)}</li></ul>);
-        return;
+        continue;
       }
       out.push(<p key={`${keyBase}-${bi}-${li}`}>{inline(content, l.start, l.end, marks, `${keyBase}-${bi}-${li}`, ctx)}</p>);
-    });
+    }
   });
   return out;
 }

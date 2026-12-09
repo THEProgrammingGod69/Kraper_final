@@ -9,6 +9,9 @@ Section text is light markdown as the generator writes it:
     bare Title Case line followed by text is a subsection heading;
   * "- item", "* item", "1. item", "1) item" lines are list items;
   * a line that is only "$$ ... $$" (or "\\[ ... \\]") is a display equation;
+  * a display equation may also span lines ("$$", "\\begin{aligned}", rows, "\\end{aligned}", "$$");
+  * a line of only dashes, equals signs, underscores or asterisks is a markdown rule or a
+    setext underline: it is dropped, and the short line it underlines becomes a heading;
   * "[[FIGURE id]]" / "[[TABLE id]]" alone on a line is a float marker.
 
 Each block keeps its character span in the original text, so callers can
@@ -28,6 +31,8 @@ LIST_ITEM = re.compile(r'^\s*(?:[-*•]|\d{1,2}[.)])\s+')
 ORDERED = re.compile(r'^\s*\d{1,2}[.)]\s+')
 DISPLAY_MATH = re.compile(r'^\s*(?:\$\$(.+?)\$\$|\\\[(.+?)\\\])\s*(?:\((\d{1,3})\))?\s*[.,]?\s*$', re.S)
 PIPE_ROW = re.compile(r'^\s*\|.*\|\s*$')
+RULE = re.compile(r'^\s*([-=_*~])(?:\s*\1){2,}\s*$')        # ---  ===  ***  ___
+MATH_SPAN = 40              # lines a multi-line $$ ... $$ block may span
 
 
 @dataclass
@@ -70,7 +75,7 @@ def parse(text):
     while i < len(lines):
         s, e, line = lines[i]
         stripped = line.strip()
-        if not stripped:
+        if not stripped or RULE.fullmatch(line):
             i += 1
             continue
 
@@ -87,7 +92,7 @@ def parse(text):
             if closer in stripped[2:]:
                 body_end = i
             else:
-                for j in range(i + 1, min(i + 8, len(lines))):
+                for j in range(i + 1, min(i + MATH_SPAN, len(lines))):
                     joined += ' ' + lines[j][2].strip()
                     if closer in lines[j][2]:
                         body_end = j
@@ -95,10 +100,27 @@ def parse(text):
             if body_end is not None:
                 dm = DISPLAY_MATH.fullmatch(joined)
                 if dm:
-                    blocks.append(Block('equation', s, lines[body_end][1], (dm.group(1) or dm.group(2)).strip(),
-                                        items=[dm.group(3)] if dm.group(3) else []))
+                    tex = (dm.group(1) or dm.group(2)).strip()
+                    grid = array_table(tex)
+                    if grid:
+                        # A table drawn as $$\begin{array}...$$: a markdown table, which
+                        # placement turns into a numbered TABLE (or drops if ungrounded).
+                        rows = [grid[0], ['---'] * len(grid[0])] + grid[1:]
+                        pipe = ['| ' + ' | '.join(c.replace('|', '/') for c in r) + ' |' for r in rows]
+                        blocks.append(Block('table_md', s, lines[body_end][1], '\n'.join(pipe), items=pipe))
+                    else:
+                        blocks.append(Block('equation', s, lines[body_end][1], tex,
+                                            items=[dm.group(3)] if dm.group(3) else []))
                     i = body_end + 1
                     continue
+
+        # Setext heading: a short line underlined with === or ---.
+        if (i + 1 < len(lines) and RULE.fullmatch(lines[i + 1][2]) and lines[i + 1][2].strip()[0] in '=-'
+                and len(stripped.split()) <= 12 and not re.search(r'[.;:,]$', stripped)
+                and not LIST_ITEM.match(line) and not HEADING.fullmatch(line)):
+            blocks.append(Block('heading', s, e, stripped.strip('#*').strip(), level=3))
+            i += 2
+            continue
 
         h = HEADING.fullmatch(line)
         if h:
@@ -146,6 +168,43 @@ def parse(text):
         blocks.append(Block('para', s, e, line))
         i += 1
     return blocks
+
+
+_ARRAY = re.compile(r'^\\begin\{(array|tabular)\}(?:\{[^{}]*\})?(.*)\\end\{\1\}$', re.S)
+_RULES = re.compile(r'\\(?:hline|toprule|midrule|bottomrule|cline\{[^}]*\})')
+_TEXTISH = re.compile(r'\\(?:text|textbf|textit|textrm|mathrm|mathbf|operatorname)\s*\{([^{}]*)\}')
+
+
+_CELL_SYMBOLS = {'pm': '±', 'times': '×', 'leq': '≤', 'le': '≤', 'geq': '≥', 'ge': '≥', 'approx': '≈',
+                 'sim': '~', 'cdot': '·', 'checkmark': '✓', 'uparrow': '↑', 'downarrow': '↓', 'infty': '∞'}
+
+
+def _array_cell(cell):
+    """One cell of an array table as plain text (table cells are set as text, not math)."""
+    c = _TEXTISH.sub(r'\1', cell).replace('\\%', '%').replace('\\&', '&').replace('\\_', '_').replace('$', '')
+    c = re.sub(r'\\[,;:! ]|~', ' ', c)
+    c = re.sub(r'\\([A-Za-z]+)', lambda m: _CELL_SYMBOLS.get(m.group(1), ''), c)
+    c = re.sub(r'[{}]', '', c)
+    return re.sub(r'\s+', ' ', c).strip()
+
+
+def array_table(tex):
+    """
+    [header, row, ...] when a display equation is really a table (\\begin{array} or
+    \\begin{tabular} with at least two columns and two data rows), else None.
+    """
+    m = _ARRAY.match((tex or '').strip())
+    if not m:
+        return None
+    rows = []
+    for raw in re.split(r'\\\\(?:\s*\[[^\]]{0,12}\])?', _RULES.sub(' ', m.group(2))):
+        if not raw.strip():
+            continue
+        rows.append([_array_cell(c) for c in raw.split('&')])
+    width = max((len(r) for r in rows), default=0)
+    if width < 2 or len(rows) < 3:
+        return None
+    return [r + [''] * (width - len(r)) for r in rows]
 
 
 def paragraphs(text):

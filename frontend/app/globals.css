@@ -319,6 +319,28 @@ body {
 .paper-prose .float-lncs table { border-top: 1.2px solid #2c2740; border-bottom: 1.2px solid #2c2740; }
 .paper-prose .float-lncs thead th { border-bottom: 0.6px solid #2c2740; }
 
+/* Display equations in the review sheet ($$ ... $$, also over several lines with \begin{aligned}). */
+.paper-prose .math-display { margin: 0.7em 0; text-align: center; overflow-x: auto; overflow-y: hidden; }
+.paper-prose .math-display .katex { text-indent: 0; }
+
+/* IEEE: the body in two columns, as the typeset PDF (core/typeset/document.py, 2 x 252pt).
+   Each .ieee-cols band is one section set in two balanced columns. Smaller type so a column
+   holds about as many characters per line as the PDF's (~55). */
+.paper-prose.paper-ieee { font-size: 13.5px; line-height: 1.55; }
+.paper-ieee .ieee-cols { column-count: 2; column-gap: 2.2em; column-fill: balance; }
+.paper-ieee .ieee-cols + .ieee-cols { margin-top: 1.6em; }
+.paper-ieee .ieee-cols > section:first-child > h3:first-child,
+.paper-ieee section.ieee-cols > h3:first-child { margin-top: 0; }
+.paper-ieee .ieee-span { column-span: all; }
+.paper-ieee p { margin-bottom: 0.55em; }
+.paper-ieee h3, .paper-ieee h4 { break-after: avoid; }
+.paper-ieee .float-figure, .paper-ieee .float-table, .paper-ieee .math-display, .paper-ieee li { break-inside: avoid; }
+.paper-ieee .float-figure, .paper-ieee .float-table { margin: 1em auto; }
+.paper-ieee .float-table table { font-size: 11px; }
+.paper-ieee .float-table th, .paper-ieee .float-table td { padding: 0.28em 0.5em; }
+.paper-ieee figcaption { font-size: 11.5px; }
+@media (max-width: 640px) { .paper-ieee .ieee-cols { column-count: 1; } }
+
 @media print {
   body * { visibility: hidden !important; }
   #print-root, #print-root * { visibility: visible !important; }

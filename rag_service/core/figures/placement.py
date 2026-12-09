@@ -282,6 +282,13 @@ def reference_sentence(item, ordinal):
 
 def _append_sentence(paragraph, sentence):
     p = paragraph.rstrip()
+    if p.endswith(':'):
+        # "... can be summarized as follows:" introduces what comes next (an equation or
+        # a list): put the float's sentence before that lead-in, not after the colon.
+        cut = max(p.rfind('. '), p.rfind('! '), p.rfind('? '))
+        if cut < 0:
+            return f'{sentence} {p}'
+        return f'{p[:cut + 1]} {sentence} {p[cut + 2:]}'
     if not re.search(r'[.!?]["”\')\]]*$', p):
         p += '.'
     return f'{p} {sentence}'

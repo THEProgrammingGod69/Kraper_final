@@ -183,6 +183,35 @@ def main():
     assert fit_columns([60, 40], [30, 20], 252) == [60, 40]
     results.append(('column fitting', 'ok'))
 
+    # 11. What the generator wrote in a real IEEE paper that came out broken: rule lines under
+    #     headings, a multi-line aligned block, prose and pipelines inside $$, a table drawn as
+    #     \begin{array}, an over-wide loss, "[8],." and a slash word before a justified line end.
+    sec = body(
+        methodology='### Pipeline\n------------------------------\nThe system workflow can be summarized as follows:\n\n'
+        r'$$\text{Raw Email} \rightarrow \text{Header and Body Parsing} \rightarrow \text{URL and Domain '
+        r'Feature Extraction} \rightarrow \text{Tokenization} \rightarrow \text{Classification}$$' '\n\n'
+        'The linear layer outputs a phishing/legitimate score, as earlier work did [1], [2],.\n\n'
+        r'$$L = -\sum_{i=1}^{N} ( y_i \log \hat{y}_i + (1 - y_i) \log (1 - \hat{y}_i) ) + \lambda '
+        r'\lVert \theta \rVert_2^2 + \alpha \, \mathrm{KL}\left(p_{T} \,\Vert\, p_{S}\right)$$' '\n\n' + PARA,
+        results_and_discussion='A. Quantitative Results\n--------------------\n' + PARA + '\n\n$$\n\\begin{aligned}\n'
+        + ''.join(f'\\text{{F1 score of model number {i}}} &= 0.9{i}2 \\\\\n' for i in range(1, 8))
+        + '\\text{Inference time} &= 8 \\text{ ms}\n\\end{aligned}\n$$\n\nResult Interpretation\n=====================\n'
+        + PARA + '\n\n$$\\begin{array}{|l|c|c|} \\hline \\text{Model} & \\text{Accuracy} & \\text{F1} \\\\ \\hline '
+        '\\text{Hybrid} & 94.2\\% & 0.93 \\\\ \\text{SVM} & 88.4\\% & - \\\\ \\hline \\end{array}$$\n\n' + PARA,
+        limitations_and_future_scope='$$\\text{Future Work:}$$\n\n' + PARA)
+    out = case('generator artifacts', bundle(sec))
+    for mode, text, _, report, _, _ in out:
+        flat = re.sub(r'\s+', ' ', text)
+        # Two numbered equations (the loss and the aligned block): the pipeline, the "Future Work:"
+        # label and the array table are not equations. (The arrow is a Symbol glyph, which
+        # pdfplumber does not read back as "→".)
+        for bad in ('---', '===', '\\begin', '\\text', '\\rightarrow', '],.', '(3)'):
+            assert bad not in flat, (mode, bad)
+        assert 'Raw Email' in flat and 'Header and Body Parsing' in flat and 'Future Work:' in flat, mode
+        assert 'Hybrid' in flat and '94.2%' in flat and 'Result Interpretation' in flat, mode
+        assert 'F1 score of model number 7' in flat, mode
+        assert not report['warnings'], (mode, report['warnings'])
+
     width = max(len(n) for n, _ in results)
     for name, info in results:
         print(f'  {name:<{width}}  {info}')

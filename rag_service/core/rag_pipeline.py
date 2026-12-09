@@ -30,6 +30,9 @@ logger = logging.getLogger(__name__)
 FAISS_INDEX_PATH = settings.FAISS_INDEX_PATH
 EMBEDDING_MODEL = settings.EMBEDDING_MODEL
 TOP_K = settings.TOP_K_RETRIEVAL
+# Distinct sources a section is asked to cite (capped by what it was given).
+CITE_TARGETS = {'related_work': 10, 'introduction': 5, 'methodology': 3, 'experimental_setup': 2,
+                'results_and_discussion': 3, 'limitations_and_future_scope': 2}
 INDEX_META_FILE = 'index_meta.json'
 
 # Concurrent LLM calls. FastRouter publishes no fixed RPM/TPM figure (limits are
@@ -217,10 +220,19 @@ class RAGPipeline:
             return ("No citable sources are available for this section: do not include any [n] citation "
                     "markers, author-year citations or reference list.")
         numbers = ', '.join(f'[{n}]' for n in allowed)
-        return (f"CITATIONS: the only sources you may cite are {numbers}. Cite one as [n] only for a statement "
-                "its excerpt or abstract above supports; write a statement without a citation when none fits. "
-                "Never invent citations, reference numbers, authors or publication details, and do not write "
-                "a reference list.")
+        rules = (f"CITATIONS: the only sources you may cite are {numbers}. Cite one as [n] only for a statement "
+                 "its excerpt or abstract above supports; write a statement without a citation when none fits. "
+                 "Never invent citations, reference numbers, authors or publication details, and do not write "
+                 "a reference list.")
+        # A paper that cites four works reads as unresearched; IEEE papers of this length cite 15-25.
+        target = min(CITE_TARGETS.get(section.key, 0), len(allowed))
+        if target >= 2:
+            rules += (f" Ground this section in the literature: cite at least {target} different sources from the "
+                      "list, spread over the section, each where its abstract or excerpt supports the sentence.")
+            if section.key == 'related_work':
+                rules += (" Discuss most of the listed works in turn, a sentence or two each on what it does and "
+                          "where it falls short, grouped by approach.")
+        return rules
 
     # -------------------------------------------------------------- generation
 

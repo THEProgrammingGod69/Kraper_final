@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check, PencilLine, X } from 'lucide-react';
 import { numberFloats } from '@/lib/figures';
 import { renderSection, type FloatCtx, type Mark } from '@/lib/render';
@@ -91,9 +91,10 @@ function SectionBlock({ paper, s, layers, onSave, ctx }: {
   );
 
   return (
-    <section id={`sec-${s.section_key}`} className="group/sec relative scroll-mt-28">
+    // IEEE: a section being edited spans both columns, so the editor is not a narrow strip.
+    <section id={`sec-${s.section_key}`} className={`group/sec relative scroll-mt-28 ${ieee && editing ? 'ieee-span' : ''}`}>
       {heading}
-      <div className="pointer-events-none absolute -right-3 top-0 z-10 translate-x-full opacity-0 transition-opacity group-hover/sec:pointer-events-auto group-hover/sec:opacity-100 print:hidden">
+      <div className={`pointer-events-none absolute top-0 z-10 opacity-0 ${ieee ? 'right-0' : '-right-3 translate-x-full'} transition-opacity group-hover/sec:pointer-events-auto group-hover/sec:opacity-100 print:hidden`}>
         {!editing && (
           <button onClick={() => { setText(s.content ?? ''); setEditing(true); }} className="grid h-8 w-8 place-items-center rounded-lg bg-ink-800 text-lavender shadow-lg ring-1 ring-white/10 hover:text-white" title={`Edit ${s.heading}`}>
             <PencilLine className="h-3.5 w-3.5" />
@@ -119,7 +120,7 @@ function SectionBlock({ paper, s, layers, onSave, ctx }: {
           </motion.div>
         ) : isAbstract ? (
           ieee ? (
-            <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-[15px] font-semibold [&_p]:text-justify">
+            <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-[13px] font-semibold leading-[1.45] [&_p]:text-justify">
               <div className="[&>p:first-child]:before:mr-1 [&>p:first-child]:before:italic [&>p:first-child]:before:content-['Abstract—']">
                 {renderSection(s.content ?? '', marks, s.section_key, ctx)}
               </div>
@@ -132,7 +133,7 @@ function SectionBlock({ paper, s, layers, onSave, ctx }: {
             </motion.div>
           )
         ) : isKeywords ? (
-          <motion.p key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={ieee ? 'mt-3 text-[15px] font-semibold' : 'mx-auto mt-3 max-w-[88%] text-[14.5px]'}>
+          <motion.p key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={ieee ? 'mt-1 mb-3 text-[13px] font-semibold leading-[1.45]' : 'mx-auto mt-3 max-w-[88%] text-[14.5px]'}>
             {ieee ? <em className="mr-1">Index Terms—</em> : <strong className="mr-1.5">Keywords:</strong>}
             {(() => {
               const kw = (s.content ?? '').replace(/^\s*(keywords|index terms)\s*[:—-]\s*/i, '').trim();
@@ -156,9 +157,35 @@ export default function PaperSheet({ paper, layers, onSave }: {
 }) {
   const body = paper.sections.filter((s) => s.section_key !== 'references');
   const mode = modeOf(paper);
+  const ieee = mode === 'IEEE';
   const ctx = useMemo(() => floatCtx(paper, mode), [paper, mode]);
+  // IEEE sets the body in two columns, as the typeset PDF does. Each section is a band of two
+  // balanced columns (the abstract and index terms open the first band), so the page reads
+  // section by section instead of down one long column and back up the other.
+  const bands: Section[][] = [];
+  let open: Section[] = [];
+  for (const s of body) {
+    open.push(s);
+    if (s.section_key !== 'abstract' && s.section_key !== 'keywords') { bands.push(open); open = []; }
+  }
+  if (open.length) bands.push(open);
+  const block = (s: Section) => <SectionBlock key={s.section_key} paper={paper} s={s} layers={layers} onSave={onSave} ctx={ctx} />;
+
+  // A display equation that cannot wrap (an aligned block, a wide fraction) is scaled down to its
+  // column, as the PDF scales it to the column width, rather than scrolled sideways.
+  const root = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const fit = () => root.current?.querySelectorAll<HTMLElement>('.math-display').forEach((el) => {
+      el.style.fontSize = '';
+      if (el.scrollWidth > el.clientWidth + 1) el.style.fontSize = `${Math.max(0.6, el.clientWidth / el.scrollWidth)}em`;
+    });
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  });
+
   return (
-    <article id="print-root" className="paper-prose relative mx-auto w-full max-w-[820px] rounded-[6px] bg-paper px-[clamp(24px,7%,80px)] pb-20 pt-16 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.75),0_0_0_1px_rgba(255,255,255,0.06)]">
+    <article ref={root} id="print-root" className={`paper-prose ${ieee ? 'paper-ieee' : ''} relative mx-auto w-full max-w-[820px] rounded-[6px] bg-paper px-[clamp(24px,7%,80px)] pb-20 pt-16 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.75),0_0_0_1px_rgba(255,255,255,0.06)]`}>
       <header className="mb-10 text-center">
         <h1 className="font-read text-[clamp(26px,3.2vw,34px)] font-medium leading-[1.15] text-[#15121f]">{paper.paper.title}</h1>
         {paper.authors.length > 0 && (
@@ -175,12 +202,14 @@ export default function PaperSheet({ paper, layers, onSave }: {
         )}
       </header>
 
-      {body.map((s) => <SectionBlock key={s.section_key} paper={paper} s={s} layers={layers} onSave={onSave} ctx={ctx} />)}
+      {ieee
+        ? bands.map((band) => <div key={band[0].section_key} className="ieee-cols">{band.map(block)}</div>)
+        : body.map(block)}
 
       {paper.references.length > 0 && (
-        <section id="sec-references" className="scroll-mt-28">
+        <section id="sec-references" className={`scroll-mt-28 ${ieee ? 'ieee-cols' : ''}`}>
           <h3 className="mb-3 mt-10 text-center font-read text-[13.5px] font-semibold uppercase tracking-[0.14em] text-[#2c2740]">References</h3>
-          <ol className="!ml-0 !list-none space-y-1.5 text-[13.5px] leading-snug">
+          <ol className={`!ml-0 !list-none space-y-1.5 leading-snug ${ieee ? 'text-[12px]' : 'text-[13.5px]'}`}>
             {paper.references.map((r) => (
               <li key={r.position} className="grid grid-cols-[2.2em_1fr]"><span className="text-[#5f5490]">[{r.position}]</span><span>{r.raw_citation}</span></li>
             ))}

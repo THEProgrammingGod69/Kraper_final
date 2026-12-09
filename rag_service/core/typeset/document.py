@@ -24,6 +24,7 @@ from types import SimpleNamespace
 from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.platypus import paragraph as _rlpara
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, KeepTogether, PageTemplate, Paragraph, Table, TableStyle
 
 from config.sections import SECTIONS
@@ -87,10 +88,54 @@ HEADINGS = {s.key: s.heading for s in SECTIONS}
 # Styles
 # ---------------------------------------------------------------------------
 
+# A word like "phishing/legitimate" or "precision/recall" has no break point for ReportLab,
+# which hyphenates letters-only words and splits only URLs with a scheme at their slashes:
+# a justified line before it is stretched into wide gaps. Offer a break after each slash, as
+# LaTeX does with \slash, by treating such words like URLs (the same no-hyphen split path).
+_SLASH_WORD = re.compile(r'^(?:[A-Za-z][A-Za-z0-9-]{1,}/)+[A-Za-z][A-Za-z0-9-]{1,}$')
+_uri_split_pairs = _rlpara._uri_split_pairs
+
+
+def _uri_or_slash_pairs(word):
+    pairs = _uri_split_pairs(word)
+    if pairs is None and _SLASH_WORD.match(word):
+        parts = word.split('/')
+        pairs = [('/'.join(parts[:i]) + '/', '/'.join(parts[i:])) for i in range(len(parts) - 1, 0, -1)]
+    return pairs
+
+
+_rlpara._uri_split_pairs = _uri_or_slash_pairs
+
+try:
+    import pyphen
+    _PYPHEN = pyphen.Pyphen(lang='en_US')
+except Exception:          # pragma: no cover - pyphen is in requirements.txt
+    _PYPHEN = None
+
+
+def _hyphenate(word):
+    """
+    pyphen's break points for ReportLab, minus one fault: for "short-term" pyphen offers
+    ("short", "-term"), and ReportLab adds its own hyphen, setting "short-" / "-term".
+    Such a break moves after the word's own hyphen, which ReportLab then does not repeat.
+    """
+    seen = set()
+    for head, tail in (_PYPHEN.iterate(word) if _PYPHEN else ()):
+        if tail.startswith('-'):
+            head, tail = head + '-', tail[1:]
+        if tail and (head, tail) not in seen:
+            seen.add((head, tail))
+            yield head, tail
+
+
+HYPHENATE = _hyphenate if _PYPHEN else ''
+
+
 def _style(name, spec, **kw):
+    # uriWasteReduce: split a URL or slash word rather than leave more than 15% of a line empty.
     base = dict(fontName=spec.font, fontSize=spec.body, leading=spec.leading, alignment=TA_JUSTIFY,
-                hyphenationLang='en_US', embeddedHyphenation=1, hyphenationMinWordLength=5,
-                allowWidows=0, allowOrphans=0, splitLongWords=1)
+                hyphenationLang=HYPHENATE, embeddedHyphenation=1, hyphenationMinWordLength=5,
+                allowWidows=0, allowOrphans=0, splitLongWords=1, uriWasteReduce=0.15)
     base.update(kw)
     return ParagraphStyle(name, **base)
 
@@ -112,7 +157,7 @@ def styles_for(spec):
     # uriWasteReduce: break a DOI/URL at its slashes, as LaTeX's url package does,
     # rather than stretching the line before it.
     st.ref = _style('ref', spec, fontSize=spec.ref_size, leading=spec.ref_leading, spaceBefore=spec.ref_gap,
-                    hyphenationLang='en_US', allowWidows=1, allowOrphans=1, uriWasteReduce=0.05)
+                    hyphenationLang=HYPHENATE, allowWidows=1, allowOrphans=1, uriWasteReduce=0.05)
     if spec.mode == 'IEEE':
         st.h1 = _style('h1', spec, alignment=TA_CENTER, spaceBefore=spec.h1_before, spaceAfter=spec.h1_after,
                        keepWithNext=1, hyphenationLang='')
@@ -287,6 +332,205 @@ class Equation(Flowable):
         c.setFillColorRGB(0, 0, 0)
         # The number shares the equation's baseline, as with amsmath.
         c.drawRightString(self.aw, baseline, label)
+
+
+# ---------------------------------------------------------------------------
+# Display equations that are not one line of math
+# ---------------------------------------------------------------------------
+
+_ROW_ENVS = r'aligned|align\*?|gathered|gather\*?|split|eqnarray\*?|multline\*?|equation\*?'
+_MATRIX_ENVS = re.compile(r'\\begin\{(?:cases|[pbvBV]?matrix|smallmatrix|array)\}')
+_TEXT_CMD = re.compile(r'\\(?:text|textrm|textbf|textit|mathrm|operatorname)\s*\{([^{}]*)\}')
+_ARROW = r'\\(?:rightarrow|to|Rightarrow|longrightarrow|Longrightarrow|implies|mapsto|leftarrow|leftrightarrow)'
+_RELATIONS = ('\\approx', '\\leq', '\\geq', '\\le', '\\ge', '\\neq', '\\equiv', '\\propto', '\\sim',
+              '\\Rightarrow', '\\rightarrow', '\\implies', '\\to', '=', '<', '>')
+MIN_EQ_SCALE = 0.8          # below this a one-line equation is broken at its relations instead
+
+
+def _strip_row_envs(tex):
+    tex = re.sub(rf'\\(?:begin|end)\{{(?:{_ROW_ENVS})\}}', ' ', tex or '')
+    return re.sub(r'\\tag\{[^}]*\}', ' ', tex)
+
+
+def _split_top(tex, sep):
+    """tex split at `sep` where it is outside braces and \\left...\\right."""
+    parts, depth, start, i = [], 0, 0, 0
+    while i < len(tex):
+        if tex.startswith('\\left', i) and not tex[i + 5:i + 6].isalpha():
+            depth += 1
+            i += 5
+            continue
+        if tex.startswith('\\right', i) and not tex[i + 6:i + 7].isalpha():
+            depth -= 1
+            i += 6
+            continue
+        ch = tex[i]
+        if ch == '\\' and not tex.startswith(sep, i):
+            i += 2            # an escaped character or the start of a command
+            continue
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+        elif depth == 0 and tex.startswith(sep, i):
+            parts.append(tex[start:i])
+            i += len(sep)
+            start = i
+            continue
+        i += 1
+    parts.append(tex[start:])
+    return parts
+
+
+def equation_prose(tex):
+    """
+    The words of a "display equation" that holds no math, or None. The generator
+    sometimes wraps prose in $$: \\text{Future Work:}, or a pipeline written as
+    \\text{Raw Email} \\rightarrow \\text{Parsing} \\rightarrow ... Set as math these
+    become numbered equations, shrunk to fit; they read as text.
+    """
+    body = _strip_row_envs(tex)
+    if not _TEXT_CMD.search(body):
+        return None
+    words = []
+    marked = _TEXT_CMD.sub(lambda m: words.append(m.group(1)) or f' \x00{len(words) - 1}\x00 ', body)
+    marked = re.sub(r'\\(?:quad|qquad|[,;:! ])|&|\\\\|~', ' ', marked)
+    leftover = re.sub(rf'\x00\d+\x00|{_ARROW}|->|[,;:.\s]', '', marked)
+    if leftover:
+        return None
+    prose = re.sub(r'\x00(\d+)\x00', lambda m: words[int(m.group(1))], marked)
+    prose = re.sub(rf'{_ARROW}|->', ' $\\\\rightarrow$ ', prose)
+    return re.sub(r'\s+', ' ', prose).strip(' ,;')
+
+
+def equation_rows(tex):
+    """[(left, right)] for a display equation of several rows (\\\\), aligned at &; else None."""
+    if _MATRIX_ENVS.search(tex or ''):
+        return None
+    rows = []
+    for part in _split_top(_strip_row_envs(tex), '\\\\'):
+        part = re.sub(r'^\s*\[[^\]]{0,12}\]', '', part).strip()       # \\[4pt]
+        if not part:
+            continue
+        cells = _split_top(part, '&')
+        left, right = (cells[0], ' \\quad '.join(cells[1:])) if len(cells) > 1 else (None, part)
+        rows.append(((left or '').strip() if left is not None else None, right.strip()))
+    return rows if len(rows) > 1 else None
+
+
+def break_at_relations(tex):
+    """A one-line equation as rows broken before each top-level relation (=, \\leq, \\rightarrow ...)."""
+    body = _strip_row_envs(tex).strip()
+    cuts, depth, i = [], 0, 0
+    while i < len(body):
+        if body.startswith('\\left', i) and not body[i + 5:i + 6].isalpha():
+            depth, i = depth + 1, i + 5
+            continue
+        if body.startswith('\\right', i) and not body[i + 6:i + 7].isalpha():
+            depth, i = depth - 1, i + 6
+            continue
+        ch = body[i]
+        if ch == '{':
+            depth += 1
+        elif ch == '}':
+            depth -= 1
+        elif depth == 0 and i > 0:
+            rel = next((r for r in _RELATIONS if body.startswith(r, i)
+                        and not (r[0] == '\\' and body[i + len(r):i + len(r) + 1].isalpha())), None)
+            if rel:
+                cuts.append(i)
+                i += len(rel)
+                continue
+        if ch == '\\':
+            m = re.match(r'\\[A-Za-z]+|\\.', body[i:])
+            i += len(m.group(0)) if m else 1
+            continue
+        i += 1
+    if not cuts:
+        return None
+    pieces = [body[a:b].strip() for a, b in zip([0] + cuts, cuts + [len(body)])]
+    rows = [(pieces[0], pieces[1])] + [('', p) for p in pieces[2:]]
+    return rows if len(rows) > 1 else None
+
+
+class AlignedEquation(Flowable):
+    """Several rows of display math aligned at their relation, with one number (amsmath aligned)."""
+
+    def __init__(self, rows, number, spec):
+        super().__init__()
+        self.rows = rows            # [(left box or None, right box, centred?)]
+        self.number = number
+        self.spec = spec
+        self.spaceBefore = spec.eq_before
+        self.spaceAfter = spec.eq_after
+        self.gap = spec.body * 0.45
+
+    def _metrics(self):
+        max_l = max((l.width for l, r, c in self.rows if l is not None and not c), default=0.0)
+        max_r = max((r.width for l, r, c in self.rows if not c), default=0.0)
+        centred = max((r.width for l, r, c in self.rows if c), default=0.0)
+        return max_l, max_r, max(max_l + max_r, centred)
+
+    def wrap(self, aw, ah):
+        self.aw = aw
+        num_w = stringWidth(f'({self.number})', self.spec.font, self.spec.body) + 8
+        _, _, total = self._metrics()
+        room = aw - 2 * num_w
+        if total > room:
+            room = aw - num_w - 4        # not centred on the full width, as in fit for Equation
+        self.scale = min(1.0, room / total) if total > 0 else 1.0
+        self.h = 0.0
+        for l, r, c in self.rows:
+            asc = max(r.ascent, l.ascent if l is not None else 0.0)
+            desc = max(r.descent, l.descent if l is not None else 0.0)
+            self.h += (asc + desc) * self.scale
+        self.h += self.gap * (len(self.rows) - 1)
+        return aw, self.h
+
+    def draw(self):
+        c = self.canv
+        s = self.scale
+        max_l, _, total = self._metrics()
+        label = f'({self.number})'
+        num_w = stringWidth(label, self.spec.font, self.spec.body)
+        x0 = (self.aw - total * s) / 2
+        if x0 + total * s > self.aw - num_w - 4:
+            x0 = max(0.0, self.aw - num_w - 6 - total * s)
+        top = self.h
+        for l, r, centred in self.rows:
+            asc = max(r.ascent, l.ascent if l is not None else 0.0)
+            desc = max(r.descent, l.descent if l is not None else 0.0)
+            baseline = top - asc * s
+            parts = ([(x0 + (total - r.width) * s / 2, r)] if centred else
+                     [(x0 + max_l * s, r)] + ([(x0 + (max_l - l.width) * s, l)] if l is not None else []))
+            for x, box in parts:
+                c.saveState()
+                c.translate(x, baseline)
+                c.scale(s, s)
+                draw_box(c, box, 0, 0)
+                c.restoreState()
+            top -= (asc + desc) * s + self.gap
+        c.setFont(self.spec.font, self.spec.body)
+        c.setFillColorRGB(0, 0, 0)
+        c.drawRightString(self.aw, self.h / 2 - self.spec.body * 0.32, label)
+
+
+def aligned_rows(rows, size):
+    """[(left, right)] strings -> boxes for AlignedEquation; raises MathError like display_box."""
+    has_left = any(l is not None for l, _ in rows)
+    out = []
+    for left, right in rows:
+        if has_left and right and right.lstrip().startswith(_RELATIONS):
+            right = '{}' + right       # as amsmath does after &: the relation keeps its space on the left
+        rbox = display_box(right or '{}', size)
+        if has_left and left is not None:
+            lbox = display_box(left, size) if left.strip() else None
+            out.append((lbox, rbox, False))
+        elif has_left:
+            out.append((None, rbox, False))
+        else:
+            out.append((None, rbox, True))
+    return out
 
 
 class FloatBox(Flowable):
@@ -683,6 +927,10 @@ class Builder:
         spec, st = self.spec, self.st
         heading = HEADINGS[key]
         text = strip_chatter(self.sections[key], heading)
+        # Punctuation left where citations were dropped or merged: "[8],." -> "[8]."; and a
+        # plain-text arrow ("A -> B") set as one.
+        text = re.sub(r'(\])\s*[,;]\s*([.;:])', r'\1\2', text)
+        text = re.sub(r'(?<=\S) -{1,2}> (?=\S)', ' → ', text)
         # A reference to a figure/table that no longer exists takes its sentence with it.
         for m in reversed(list(REF.finditer(text))):
             if m.group(1) not in self.numbers:
@@ -731,10 +979,28 @@ class Builder:
                 prev = 'list'
                 continue
             if b.kind == 'equation':
+                prose = equation_prose(b.text)
+                if prose is not None:
+                    # Words in $$ (a label, or a pipeline of \text{} steps): text, not a numbered equation.
+                    if prose:
+                        centred = '\\rightarrow' in prose
+                        out.append(self.para(self.conv(prose), ParagraphStyle(
+                            'eqprose', parent=st.body, firstLineIndent=0,
+                            alignment=TA_CENTER if centred else st.body.alignment)))
+                    prev = 'para'
+                    continue
                 self.equation_no += 1
                 try:
-                    box = display_box(b.text, spec.body)
-                    out.append(Equation(box, self.equation_no, spec))
+                    rows = equation_rows(b.text)
+                    if rows is None:
+                        box = display_box(b.text, spec.body)
+                        num_w = stringWidth(f'({self.equation_no})', spec.font, spec.body) + 10
+                        if box.width * MIN_EQ_SCALE > spec.col_w - num_w - 4:
+                            rows = break_at_relations(b.text)
+                        if rows is None:
+                            out.append(Equation(box, self.equation_no, spec))
+                    if rows is not None:
+                        out.append(AlignedEquation(aligned_rows(rows, spec.body), self.equation_no, spec))
                 except (MathError, RecursionError, IndexError, TypeError, ValueError) as e:
                     self.warnings.append(f'equation {self.equation_no} set as text ({e})')
                     fallback = Paragraph(self.conv(f'${b.text}$'), ParagraphStyle('eqf', parent=st.body,
@@ -749,6 +1015,18 @@ class Builder:
                     out.append(FloatAnchor(b.float_id))
                 continue
             if b.kind == 'table_md':
+                # Generation turns a markdown (or $$\begin{array}) table into a numbered float, or
+                # drops it when its numbers are not in the research data. One still here was
+                # typed in an edit, or predates that: set it as a table, not as raw text.
+                grid = [[c.strip() for c in r.strip().strip('|').split('|')] for r in b.items]
+                grid = [r for r in grid if not all(re.fullmatch(r':?-{2,}:?', c) or not c for c in r)]
+                if len(grid) >= 2 and len(grid[0]) >= 2:
+                    width = len(grid[0])
+                    rows = [(r + [''] * width)[:width] for r in grid[1:]]
+                    table = self.table_flowable({'columns': grid[0], 'rows': rows})
+                    table.spaceBefore = table.spaceAfter = spec.eq_before
+                    out.append(table)
+                    prev = 'equation'
                 continue
         return out
 

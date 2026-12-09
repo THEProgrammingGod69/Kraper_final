@@ -57,12 +57,18 @@ logger = logging.getLogger(__name__)
 
 CORPUS_REFERENCES_FILE = settings.PDF_DIRECTORY / 'corpus_references.json'
 
-LITERATURE_LIMIT = 6            # OpenAlex/Crossref works offered per paper
+# OpenAlex/Crossref works offered per paper. Six gave papers of four references
+# when the corpus has little on the topic; an IEEE paper of this length cites 15-25.
+LITERATURE_LIMIT = 16
+LITERATURE_PER_QUERY = 25
 # Cosine similarity (MiniLM) between the topic and a work's title + abstract.
 # Measured: on-topic results 0.67-0.90; "attention-deficit/hyperactivity" for
 # an attention-in-NMT topic 0.27, a SARS-CoV-2 paper 0.43, a book review 0.47.
-MIN_LITERATURE_SIMILARITY = 0.6
-ABSTRACT_CHARS = 500            # of each work's abstract shown to the model
+MIN_LITERATURE_SIMILARITY = 0.55
+RELEVANCE_CHARS = 220           # of each candidate's abstract embedded (Render has 0.15 CPU)
+ABSTRACT_CHARS = 320            # of each work's abstract shown to the model (16 works per prompt)
+_QUERY_STOP = frozenset('''a an and are as at be by for from has have in into is it its of on or that the this to
+with we our using use used based via towards toward new novel approach method study paper system model'''.split())
 TITLE_MATCH = 0.97              # difflib ratio for "same title" (0.93 let "A Neural Probabilistic
                                 # Language Model" match Bengio & Schwenk's "...Language Models")
 CACHE_TTL = 24 * 3600
@@ -650,18 +656,26 @@ def search_literature(questionnaire, limit=LITERATURE_LIMIT, relevance=None):
     if not query:
         return []
 
-    works = []
-    try:
-        data = _get_json(f'{OPENALEX}/works', {
-            'search': query,
-            'filter': 'has_doi:true,has_abstract:true,type:article|conference-paper|preprint|review|book-chapter',
-            'per_page': 25,
-            'select': 'id,doi,display_name,publication_year,authorships,primary_location,biblio,'
-                      'abstract_inverted_index,cited_by_count',
-        }) or {}
-        works = [work_from_openalex(w) for w in data.get('results', [])]
-    except Exception as e:   # includes Unavailable (budget exhausted / no key)
-        logger.warning("OpenAlex literature search failed for %r: %s; trying Crossref", query, e)
+    works, seen = [], set()
+    for q in _literature_queries(questionnaire, query):
+        try:
+            data = _get_json(f'{OPENALEX}/works', {
+                'search': q,
+                'filter': 'has_doi:true,has_abstract:true,type:article|conference-paper|preprint|review|book-chapter',
+                'per_page': LITERATURE_PER_QUERY,
+                'select': 'id,doi,display_name,publication_year,authorships,primary_location,biblio,'
+                          'abstract_inverted_index,cited_by_count',
+            }) or {}
+        except Exception as e:   # includes Unavailable (budget exhausted / no key)
+            logger.warning("OpenAlex literature search failed for %r: %s", q, e)
+            continue
+        for w in (work_from_openalex(r) for r in data.get('results', [])):
+            key = (w.doi or '').lower() or norm_title(w.title or '')
+            if key and key not in seen:
+                seen.add(key)
+                works.append(w)
+    if not works:
+        logger.warning("OpenAlex gave no literature for %r; trying Crossref", query)
 
     if not works:
         try:
@@ -677,27 +691,55 @@ def search_literature(questionnaire, limit=LITERATURE_LIMIT, relevance=None):
 
     works = [w for w in works if w.doi and w.title and w.abstract]
     if relevance and works:
-        similarities = relevance(query, [f'{w.title}. {w.abstract[:300]}' for w in works])
+        similarities = relevance(query, [f'{w.title}. {w.abstract[:RELEVANCE_CHARS]}' for w in works])
         scored = [(sim + 0.05 * math.log10(1 + (w.cited_by or 0)), w)
                   for sim, w in zip(similarities, works) if sim >= MIN_LITERATURE_SIMILARITY]
         logger.info("Literature for %r: %d of %d candidates relevant", query, len(scored), len(works))
         works = [w for _, w in sorted(scored, key=lambda x: -x[0])]
 
-    offered, seen_titles = [], set()
+    unique, seen_titles = [], set()
     for work in works:
+        if norm_title(work.title) not in seen_titles:      # same work under another DOI (version, reprint)
+            seen_titles.add(norm_title(work.title))
+            unique.append(work)
+    # DOI checks in parallel, a few more than needed so a dead DOI does not cost a slot.
+    candidates = unique[:limit + 6]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        checks = list(pool.map(lambda w: doi_resolves(w.doi), candidates))
+    offered = []
+    for work, (ok, note) in zip(candidates, checks):
         if len(offered) >= limit:
             break
-        if norm_title(work.title) in seen_titles:
-            continue   # same work under another DOI (version, reprint)
-        ok, note = doi_resolves(work.doi)
         if not ok:
             logger.info("Skipping %s: %s", work.doi, note)
             continue
         work.url = f'{DOI_ORG}/{work.doi}'
-        seen_titles.add(norm_title(work.title))
         offered.append(work)
     logger.info("Literature for %r: %d work(s) offered", query, len(offered))
     return offered
+
+
+def _key_terms(text, n):
+    words = [w for w in re.findall(r'[A-Za-z][A-Za-z0-9-]+', text or '') if w.lower() not in _QUERY_STOP]
+    out = []
+    for w in words:
+        if w.lower() not in (x.lower() for x in out):
+            out.append(w)
+    return out[:n]
+
+
+def _literature_queries(questionnaire, topic):
+    """The topic, then the related approaches (or algorithms) as a second, method-side search."""
+    queries = [topic]
+    for field_name in ('related_approaches', 'algorithms', 'approach_overview'):
+        terms = _key_terms(questionnaire.get(field_name), 6)
+        if len(terms) >= 2:
+            second = ' '.join(terms)
+            if second.lower() != topic.lower():
+                queries.append(second)
+            break
+    return queries
 
 
 # =============================================================================

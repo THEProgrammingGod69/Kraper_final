@@ -260,7 +260,9 @@ WRITING INSTRUCTIONS:
 - Follow the author's 'Special Requirements' if any are given.
 - {citation_rules or "Do not include citation markers in this section."}
 - Plain paragraphs only. Use "### Subheading" lines only where the section clearly has distinct parts,
-  and display equations only as $$...$$ on their own line.
+  and display equations only as $$...$$ on ONE line of their own. An equation holds math only: never put
+  words, labels, list titles or the steps of a pipeline inside $$ (write those as sentences), and report
+  results in sentences, not as an aligned list of equations. Never write lines of dashes or "===".
 - Do NOT draw tables, diagrams or ASCII art, do NOT write image placeholders, and do NOT mention
   numbered figures or tables (no "Fig. 1", "Figure 2", "Table I"): figures and tables are designed
   separately and referenced automatically.
