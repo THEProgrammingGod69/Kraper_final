@@ -50,6 +50,10 @@ SOURCE_TIMEOUT = 12.0
 MIN_SIMILARITY = 0.30            # name (+ scope) vs topic; journals' names are broader than conferences'
 MDPI_MIN_SIMILARITY = 0.40       # MDPI is matched on its journal names alone
 MDPI_TTL = 24 * 3600
+# Embedding all ~577 MDPI names costs ~100 GFLOP: 1 s on a laptop, a minute on
+# Render's 0.1 CPU. Shortlist by shared words first; embed only the shortlist.
+MDPI_SHORTLIST = 16
+_STOPWORDS = frozenset('and for the of in on to with a an journal international'.split())
 
 _JOURNAL_CFP = re.compile(r'\bjournal\b|\btransactions\b|\bspecial issue\b|\bletters\b|\bmagazine\b', re.I)
 _ISSN = re.compile(r'^\d{4}-\d{3}[\dXx]$')
@@ -199,6 +203,18 @@ def mdpi_directory():
     return journals
 
 
+def _stems(text):
+    """Content words cut to five letters, so robot/robotics and imaging/image meet."""
+    return {w[:5] for w in re.findall(r'[a-z]+', text.lower()) if len(w) > 2 and w not in _STOPWORDS}
+
+
+def mdpi_shortlist(query, directory, limit=MDPI_SHORTLIST):
+    """Directory entries sharing a word stem with the topic, most shared first."""
+    want = _stems(query)
+    scored = [(len(want & _stems(name)), i) for i, (name, _) in enumerate(directory)]
+    return [directory[i] for score, i in sorted(scored, key=lambda x: (-x[0], x[1])) if score][:limit]
+
+
 def search_mdpi(query, relevance=None):
     try:
         directory = mdpi_directory()
@@ -206,12 +222,12 @@ def search_mdpi(query, relevance=None):
         return [], conf.SourceStatus('failed', detail=str(e)[:200])
     if not directory:
         return [], conf.SourceStatus('empty', detail='directory page had no journal links')
-    if relevance is None:
-        words = set(query.split())
-        hits = [(n, u) for n, u in directory if words & set(n.lower().split())]
+    shortlist = mdpi_shortlist(query, directory)
+    if relevance is None or not shortlist:
+        hits = shortlist[:8]
     else:
-        sims = relevance(query, [n for n, _ in directory])
-        hits = [(n, u) for (n, u), s in sorted(zip(directory, sims), key=lambda x: -x[1])
+        sims = relevance(query, [n for n, _ in shortlist])
+        hits = [(n, u) for (n, u), s in sorted(zip(shortlist, sims), key=lambda x: -x[1])
                 if s >= MDPI_MIN_SIMILARITY][:8]
     out = [_journal(n, publisher='MDPI', homepage=u, open_access=True, sources={'mdpi': u}) for n, u in hits]
     return out, conf.SourceStatus('ok' if out else 'empty', len(out))
@@ -274,7 +290,7 @@ def find_journals(domain, relevance=None, today=None):
     journals = merge([results['openalex'], results['doaj'], results['mdpi']])
     dropped = 0
     if relevance and journals:
-        sims = relevance(query, [f"{j['name']}. {', '.join(j['subjects'][:5])}" for j in journals])
+        sims = relevance(query, [f"{j['name']}. {', '.join(j['subjects'][:3])}" for j in journals])
         kept = []
         for j, s in zip(journals, sims):
             j['relevance'] = round(float(s), 3)

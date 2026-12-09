@@ -41,6 +41,7 @@ from core.auth import require_auth, resolve_mode
 from core.llm_client import get_rewriter_client
 from core.originality import run_originality_pass
 from core import conference_scraper
+from core.embeddings import runtime_info
 from core.generation import GenerationRun
 from core.input_expansion import expand_questionnaire
 from core.rag_pipeline import get_rag_pipeline
@@ -175,6 +176,7 @@ def health_check():
         'storage': settings.storage_mode,
         'pipeline': _pipeline_info(),
         'llm_check': llm_check,
+        'runtime': runtime_info(),
     }), 200
 
 

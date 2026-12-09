@@ -37,6 +37,10 @@ logger = logging.getLogger(__name__)
 
 SIMILAR_SHOWN = 8
 CANDIDATES_PER_QUERY = 25
+# Works scored by similarity: each costs ~70 tokens of MiniLM, which adds up on
+# Render's 0.1 CPU. The title query's results come first, so the cut keeps them.
+SIMILAR_EMBEDDED = 24
+ABSTRACT_CHARS = 240
 ACTIVITY_YEARS = 6
 WEIGHTS = {'novelty': 0.30, 'impact': 0.25, 'feasibility': 0.25, 'clarity': 0.10, 'activity': 0.10}
 
@@ -245,8 +249,9 @@ def analyze(title, description, domain='', relevance=None):
         works, sources = similar_f.result()
         activity = activity_f.result()
 
+    works = works[:SIMILAR_EMBEDDED]
     if works and relevance:
-        sims = relevance(idea, [f'{w["title"]}. {w["abstract"][:400]}' for w in works])
+        sims = relevance(idea, [f'{w["title"]}. {w["abstract"][:ABSTRACT_CHARS]}' for w in works])
         for w, s in zip(works, sims):
             w['similarity'] = round(float(s), 3)
         works.sort(key=lambda w: -w['similarity'])
