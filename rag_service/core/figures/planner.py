@@ -87,19 +87,126 @@ Comparison: {q('comparison_analysis')}
 SECTIONS AN ITEM CAN BELONG TO: related_work, problem_formulation, methodology, system_architecture, experimental_setup, results_and_discussion
 
 DESIGN RULES:
-1. Make 2 or 3 flowcharts. Good choices: the end-to-end pipeline of the proposed method (section methodology), the system architecture and how its components connect (system_architecture), the training and evaluation procedure (experimental_setup). Each flowchart has 4 to 9 nodes joined by edges in processing order. A node label is 2 to 5 words. A node detail is optional, up to 6 words, saying what the step does. Shapes: "terminal" (the input or the final output), "process" (a processing step), "decision" (a yes/no check; label its two edges "Yes" and "No"), "data" (a dataset or document), "store" (a database or index), "model" (a trained model).
+1. Make 2 or 3 flowcharts. Good choices: the end-to-end pipeline of the proposed method (section methodology), the system architecture and how its components connect (system_architecture), the training and evaluation procedure (experimental_setup). Each flowchart has 4 to 9 nodes joined by edges in processing order. A node label is 2 to 5 words. A node detail is optional, up to 6 words, saying what the step does. Shapes: "terminal" (the input or the final output), "process" (a processing step), "decision" (a yes/no check; label its two edges "Yes" and "No"), "data" (a dataset or document), "store" (a database or index), "model" (a trained model). Only edges leaving a decision node have a "label"; leave "label" out of every other edge, and leave "detail" out of a node that has none.
 2. Make 1 to 3 tables. Good choices: dataset and experimental settings (experimental_setup), results of the proposed method against the baselines (results_and_discussion), a comparison of related approaches and their limitations (related_work). A table has 2 to 5 columns and 2 to 8 rows of short cells.
 3. Copy every number exactly as it is written in the research data. Never invent a number, metric, score, dataset size or hyperparameter. If the data has no numbers for a table, make a qualitative table with words only, or leave the table out.
 4. A caption is one short descriptive phrase in sentence case, without a "Figure" or "Table" prefix and without a final period.{note}
 
 Reply with JSON in exactly this shape (replace the <...> parts):
-{{"figures": [{{"section": "methodology", "caption": "<what the flowchart shows>", "nodes": [{{"id": "n1", "label": "<2-5 word name>", "detail": "<what it does>", "shape": "terminal"}}, {{"id": "n2", "label": "<2-5 word name>", "detail": "", "shape": "process"}}], "edges": [{{"from": "n1", "to": "n2", "label": ""}}]}}],
+{{"figures": [{{"section": "methodology", "caption": "<what the flowchart shows>", "nodes": [{{"id": "n1", "label": "<2-5 word name>", "detail": "<what it does>", "shape": "terminal"}}, {{"id": "n2", "label": "<2-5 word name>", "shape": "process"}}], "edges": [{{"from": "n1", "to": "n2"}}]}}],
  "tables": [{{"section": "results_and_discussion", "caption": "<what the table compares>", "columns": ["<column>", "<column>"], "rows": [["<cell>", "<cell>"], ["<cell>", "<cell>"]]}}]}}"""
 
 
 # ---------------------------------------------------------------------------
 # Parsing
 # ---------------------------------------------------------------------------
+
+_JSON_LITERAL = re.compile(r'-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null')
+# A key of the plan whose closing quote and colon were both dropped, running
+# straight into its value: `"label ""` or `"label "Yes"` (seen from Llama 3.1
+# 8B). Only the plan's own keys, only at a key position, so ordinary text values
+# are never touched. A key with no value at all (`"label "}`) is left to
+# repair_json, which gives it null.
+_PLAN_KEYS = 'figures|tables|section|caption|nodes|edges|id|label|detail|shape|from|to|columns|rows'
+_KEY_SLIP = re.compile(r'([{,]\s*)"(' + _PLAN_KEYS + r')\s+"(?=[^\s,}\]:])')
+
+
+def fix_key_slips(text):
+    return _KEY_SLIP.sub(r'\1"\2": "', text)
+
+
+def repair_json(text):
+    """
+    Put back the punctuation small models drop: a missing ':' after a key
+    (`"label" ""`), a missing ',' between members or array items, and
+    trailing or doubled commas. Walks the tokens with a small state machine,
+    so it never touches the inside of a string.
+    """
+    out, stack, state = [], [], 'top'
+    i, n = 0, len(text)
+
+    def last_is(ch):
+        for piece in reversed(out):
+            if piece.strip():
+                return piece == ch
+        return False
+
+    def drop_last_comma():
+        for k in range(len(out) - 1, -1, -1):
+            if out[k].strip():
+                if out[k] == ',':
+                    del out[k]
+                return
+
+    def value_done():
+        return 'comma' if stack else 'end'
+
+    while i < n:
+        ch = text[i]
+        if ch.isspace():
+            out.append(ch)
+            i += 1
+            continue
+        if ch == '"':
+            j = i + 1
+            while j < n and text[j] != '"':
+                j += 2 if text[j] == '\\' else 1
+            tok, kind, i = text[i:j + 1], 'str', j + 1
+        elif ch in '{}[]:,':
+            tok, kind, i = ch, ch, i + 1
+        else:
+            m = _JSON_LITERAL.match(text, i)
+            if not m:
+                out.append(ch)          # stray character: leave it for json.loads to judge
+                i += 1
+                continue
+            tok, kind, i = m.group(0), 'lit', m.end()
+
+        in_obj = bool(stack) and stack[-1] == '{'
+        if kind == ',':
+            if state == 'comma':
+                out.append(',')
+                state = 'key' if in_obj else 'value'
+            continue                    # a comma where none belongs is dropped
+        if kind in '}]':
+            if last_is(','):
+                drop_last_comma()
+            if in_obj and state in ('colon', 'value'):   # a key left without a value
+                out.append(': null' if state == 'colon' else 'null')
+            out.append(tok)
+            if stack:
+                stack.pop()
+            state = value_done()
+            continue
+        if kind == ':':
+            if in_obj and state == 'colon':
+                out.append(':')
+                state = 'value'
+            continue
+        # A value or a key.
+        if in_obj:
+            if state == 'comma':        # missing ',' between members
+                out.append(',')
+                state = 'key'
+            if state == 'key':
+                out.append(tok)
+                state = 'colon'
+                if kind in '{[':        # not a valid key; keep the structure anyway
+                    stack.append(kind)
+                    state = 'key' if kind == '{' else 'value'
+                continue
+            if state == 'colon':        # missing ':' after a key
+                out.append(':')
+        elif stack and state == 'comma':  # missing ',' between array items
+            out.append(',')
+        out.append(tok)
+        if kind in '{[':
+            stack.append(kind)
+            state = 'key' if kind == '{' else 'value'
+        else:
+            state = value_done()
+    return ''.join(out)
+
 
 def parse_json(raw):
     """The outermost JSON object in a model reply, repairing the usual slips."""
@@ -130,18 +237,25 @@ def parse_json(raw):
                 end = i
                 break
     body = text[start:end + 1] if end else text[start:]
-    for attempt in (body, re.sub(r',\s*([}\]])', r'\1', body)):
+    for attempt in (body, repair_json(body), repair_json(fix_key_slips(body))):
         try:
             data = json.loads(attempt)
             return data if isinstance(data, dict) else None
         except json.JSONDecodeError:
             continue
     if end is None:          # cut off mid-way: close what is open and try once more
-        closed = re.sub(r',\s*$', '', body.rstrip())
-        closed += ']' * max(0, closed.count('[') - closed.count(']'))
-        closed += '}' * max(0, closed.count('{') - closed.count('}'))
+        closed = repair_json(fix_key_slips(body)).rstrip()
+        if closed.count('"') % 2:
+            closed += '"'
+        closed = re.sub(r'[,:]\s*$', '', closed)
+        closer = []
+        for ch in re.sub(r'"(?:[^"\\]|\\.)*"', '', closed):
+            if ch in '{[':
+                closer.append('}' if ch == '{' else ']')
+            elif ch in '}]' and closer:
+                closer.pop()
         try:
-            data = json.loads(re.sub(r',\s*([}\]])', r'\1', closed))
+            data = json.loads(repair_json(closed + ''.join(reversed(closer))))
             return data if isinstance(data, dict) else None
         except json.JSONDecodeError:
             return None
@@ -216,6 +330,8 @@ def validate_flowchart(raw, index):
     for n in raw.get('nodes') or []:
         if not isinstance(n, dict):
             continue
+        if ('from' in n or 'to' in n) and 'shape' not in n:
+            continue                             # an edge filed among the nodes
         label = _plain(n.get('label'), MAX_LABEL)
         if not label or label.lower() in ('start', 'end', 'step', 'node') and len(raw.get('nodes') or []) > 6:
             continue
@@ -247,15 +363,37 @@ def validate_flowchart(raw, index):
     if not edges:
         edges = [{'from': nodes[i]['id'], 'to': nodes[i + 1]['id'], 'label': ''} for i in range(len(nodes) - 1)]
 
-    connected = {e['from'] for e in edges} | {e['to'] for e in edges}
-    nodes = [n for n in nodes if n['id'] in connected]
+    # One drawing, one graph: keep the largest connected piece (nodes with no
+    # edge at all, or a second chain the model left unjoined, would float apart).
+    neighbours = {}
+    for e in edges:
+        neighbours.setdefault(e['from'], set()).add(e['to'])
+        neighbours.setdefault(e['to'], set()).add(e['from'])
+    best, seen_nodes = set(), set()
+    for n in nodes:
+        if n['id'] in seen_nodes or n['id'] not in neighbours:
+            continue
+        part, todo = set(), [n['id']]
+        while todo:
+            x = todo.pop()
+            if x not in part:
+                part.add(x)
+                todo.extend(neighbours[x] - part)
+        seen_nodes |= part
+        if len(part) > len(best):
+            best = part
+    nodes = [n for n in nodes if n['id'] in best]
+    edges = [e for e in edges if e['from'] in best and e['to'] in best]
     if len(nodes) < MIN_NODES:
         return None
-    outdeg = {}
+    outdeg, labelled = {}, set()
     for e in edges:
         outdeg[e['from']] = outdeg.get(e['from'], 0) + 1
+        if e['label']:
+            labelled.add(e['from'])
     for n in nodes:
-        if n['shape'] == 'decision' and outdeg.get(n['id'], 0) < 2:
+        # A diamond needs two exits and branch labels; otherwise it is a fork, drawn as a step.
+        if n['shape'] == 'decision' and (outdeg.get(n['id'], 0) < 2 or n['id'] not in labelled):
             n['shape'] = 'process'
     # Branch labels only make sense on decisions.
     decisions = {n['id'] for n in nodes if n['shape'] == 'decision'}
