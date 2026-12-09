@@ -50,13 +50,12 @@ TASK: Generate a professional, academic title for this research paper.
 """,
 
         "Abstract": """
-TASK: Write a structured abstract.
-- Background (1 sentence): Context
-- Problem (1 sentence): Challenge addressed
-- Methodology (2-3 sentences): Your approach
-- Results (1-2 sentences): Key findings
-- Conclusion (1 sentence): Impact
-Max 250 words.
+TASK: Write the abstract as ONE paragraph of continuous prose, 150-250 words.
+- Cover, in this order: the context, the problem addressed, the approach (2-3 sentences),
+  the key findings, and the impact.
+- No labels such as "Background:" or "Problem:", no headings, no bullet points,
+  no line breaks, no citation markers, no figure or table references.
+- Start directly with the first sentence of the abstract.
 """,
 
         "Introduction": """
@@ -94,9 +93,7 @@ TASK: Write the Methodology section.
         "System Architecture": """
 TASK: Write the System Architecture section.
 - Describe the system components and how they interact ('Architecture Details', 'System Workflow').
-- **CRITICAL REQUIREMENT**: You MUST suggest image placeholders where a diagram would be helpful.
-- Format for images: `**[IMAGE SUGGESTION: <Description of the diagram>]**`
-- Explain the data flow clearly.
+- Explain the data flow clearly, component by component, in the order data moves through them.
 """,
 
         "Results and Discussion": """
@@ -105,7 +102,7 @@ TASK: Write the Results and Discussion section.
 - Quantitative Analysis: Present the 'Quantitative Results'
 - Interpretation: Explain what the results mean ('Result Interpretation')
 - Comparison: Analyze performance vs baselines ('Comparison Analysis')
-- Use "Table I", "Figure 2" references in text.
+- State every number exactly as given in the research data; do not invent results.
 """,
 
         "Limitations and Future Scope": """
@@ -262,6 +259,11 @@ WRITING INSTRUCTIONS:
 - A field marked "{NOT_PROVIDED}" has no data: do not invent content for it; omit that point or keep it general. Never tell the reader that information was not provided.
 - Follow the author's 'Special Requirements' if any are given.
 - {citation_rules or "Do not include citation markers in this section."}
-- If writing "System Architecture", remember the layout requirements.
+- Plain paragraphs only. Use "### Subheading" lines only where the section clearly has distinct parts,
+  and display equations only as $$...$$ on their own line.
+- Do NOT draw tables, diagrams or ASCII art, do NOT write image placeholders, and do NOT mention
+  numbered figures or tables (no "Fig. 1", "Figure 2", "Table I"): figures and tables are designed
+  separately and referenced automatically.
+- Do not start with phrases like "Here is the ... section" and do not end with offers or notes to the reader.
 """
     return prompt

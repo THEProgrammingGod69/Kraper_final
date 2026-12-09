@@ -1,7 +1,7 @@
 import { guestId } from './guest';
 import { supabase } from './supabase';
 import type {
-  Conference, Deplagiarization, Expansion, Originality, PaperDetail, PaperListItem, PublicConfig, Report,
+  Conference, Deplagiarization, Expansion, FormattingMode, Originality, PaperDetail, PaperListItem, PublicConfig, Report,
 } from './types';
 
 /**
@@ -60,6 +60,25 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   return data as T;
 }
 
+/** Fetch a binary resource with the auth headers (an <iframe src> could not send them). */
+async function blob(path: string, signal?: AbortSignal): Promise<{ blob: Blob; headers: Headers }> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { headers: await headers(false), signal });
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') throw e;
+    throw new ApiError(0, 'The research engine is unreachable. It may be waking up; try again in a moment.');
+  }
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`, code: string | undefined;
+    try { const d = await res.json(); message = d.message || d.error || message; code = d.error; } catch { /* not json */ }
+    throw new ApiError(res.status, message, code);
+  }
+  return { blob: await res.blob(), headers: res.headers };
+}
+
+export type TypesetReport = { pages: number; warnings: string[] };
+
 export type StreamEvent = { event: string; data: any };
 
 /**
@@ -115,8 +134,17 @@ export const api = {
   deletePaper: (id: string) => request<{ deleted: string }>('DELETE', `/papers/${id}`),
   saveSection: (id: string, key: string, content: string) =>
     request<{ content: string }>('PUT', `/papers/${id}/sections/${key}`, { content }),
-  format: (id: string, mode = 'IEEE') =>
+  format: (id: string, mode: FormattingMode = 'IEEE') =>
     request<{ latex: string; mode: string; warnings: string[] }>('POST', `/papers/${id}/format`, { mode }),
+  setFormat: (id: string, mode: FormattingMode) =>
+    request<{ paper_id: string; formatting_mode: FormattingMode }>('PATCH', `/papers/${id}`, { formatting_mode: mode }),
+  /** The typeset PDF (IEEE or Springer LNCS), rendered on the server. */
+  pdf: async (id: string, mode: FormattingMode, signal?: AbortSignal) => {
+    const { blob: b, headers: h } = await blob(`/papers/${id}/pdf?mode=${mode}`, signal);
+    let report: TypesetReport | null = null;
+    try { report = JSON.parse(h.get('X-Typeset-Report') || 'null'); } catch { /* header missing */ }
+    return { blob: b, report };
+  },
   check: (id: string) => request<Report>('POST', `/papers/${id}/plagiarism`, {}),
   conferences: (domain: string, refresh = false) =>
     request<{ status: string; data: Conference[]; count: number; message?: string }>('POST', '/conferences', { domain, refresh }),

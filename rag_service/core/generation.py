@@ -18,10 +18,17 @@ stripped, the rest renumbered in order of first citation), the affected
 sections are re-saved, and the cited sources are resolved into IEEE
 references in paper_references.
 
+Model III (core/figures) designs the paper's flowcharts and tables on its own
+thread, started as soon as the answers are expanded, so it runs while Model I
+writes. Once the sections and references are in, its figures and tables are
+anchored to the paragraphs that discuss them (core/figures/placement.py),
+before Model II, which keeps the anchors intact.
+
 Events on the queue, as (name, data):
   start    {paper_id, total}
   section  {section_key, heading, status, completed, total, content | error}
-  stage    {stage: 'model1' | 'model2', status: 'running' | 'done' | 'failed' | 'skipped', ...}
+  stage    {stage: 'model1' | 'figures' | 'model2', status: 'running' | 'done' | 'failed' | 'skipped', ...}
+  figures  {status, items, placement, sections}   Model III result once placed
   originality {phase, ...}  Model II progress (detecting, detected, planned,
                             rewrote, verifying, verified)
   done     legacy /generate result + {paper_id, status, failed_sections}
@@ -40,12 +47,17 @@ from config.settings import settings
 from core import citations, db
 from core.originality import run_originality_pass
 from core.input_expansion import expand_questionnaire, is_new_format, merge_for_generation
+from config.prompts import is_hypothetical
+from core.figures import placement
+from core.figures.planner import plan_figures, source_text_of
+from core.llm_client import get_figure_client
 from core.rag_pipeline import MAX_WORKERS, PRIOR_SECTION_CHARS, build_front_matter, summarize_sources
 
 logger = logging.getLogger(__name__)
 
 TOTAL_SECTIONS = len(SECTIONS)
 NOT_CHECKED = ('keywords', 'references')
+FIGURE_WAIT_S = 240          # how long the finished text waits for Model III
 TERMINAL_EVENTS = ('done', 'error')
 
 
@@ -197,6 +209,84 @@ class GenerationRun:
             })
             return None, e
 
+    def _start_figures(self, questionnaire):
+        """Start Model III on its own thread. Returns a handle for _figures()."""
+        box = {}
+        if not settings.FIGURES_ENABLED:
+            self._emit('stage', {'stage': 'figures', 'status': 'skipped', 'reason': 'disabled'})
+            return None, box
+
+        def work():
+            try:
+                box['plan'] = plan_figures(get_figure_client(), questionnaire, self.questionnaire)
+            except Exception as e:          # plan_figures never raises; the client factory might
+                logger.exception("Model III could not start for paper %s", self.paper_id)
+                box['error'] = str(e)
+
+        thread = threading.Thread(target=work, name=f'figures-{self.paper_id[:8]}', daemon=True)
+        thread.start()
+        self._emit('stage', {'stage': 'figures', 'status': 'running'})
+        return thread, box
+
+    def _figures(self, handle, questionnaire, texts):
+        """
+        Wait for Model III, anchor its figures/tables in the text and save the
+        sections that changed. Mutates `texts`. Returns the metadata block.
+        Never fails the paper: without a plan the text is only cleaned up.
+        """
+        thread, box = handle
+        started = time.monotonic()
+        if thread is not None:
+            thread.join(FIGURE_WAIT_S)
+            if thread.is_alive():
+                box = {'error': f'no plan within {FIGURE_WAIT_S}s'}
+        plan = box.get('plan') or {'items': [], 'status': 'failed' if thread is not None else 'disabled',
+                                   'error': box.get('error'), 'model': None, 'duration_ms': None, 'tokens': {}}
+        body = {k: v for k, v in texts.items() if k not in NOT_CHECKED and v}
+        try:
+            new_texts, kept, report = placement.place(
+                body, plan['items'], relevance=self.pipeline.relevance,
+                source_text=source_text_of(questionnaire, self.questionnaire),
+                hypothetical=is_hypothetical(questionnaire),
+            )
+        except Exception as e:
+            logger.exception("Placing figures failed for paper %s", self.paper_id)
+            new_texts, kept, report = body, [], {'placed': [], 'dropped': [it['id'] for it in plan['items']],
+                                                 'from_text': [], 'error': str(e)}
+        changed = []
+        for key, text in new_texts.items():
+            if text != texts.get(key):
+                try:
+                    db.update_section_content(self.user_id, self.paper_id, key, text)
+                except Exception:
+                    logger.exception("Could not save section %s with its figures", key)
+                    continue
+                texts[key] = text
+                changed.append(key)
+        if plan.get('model') and thread is not None:
+            tokens = plan.get('tokens') or {}
+            db.log_generation_event(
+                self.user_id, self.paper_id, 'full_paper', 'figure_plan', plan['model'].get('model'),
+                plan['model'].get('provider'), tokens.get('prompt'), tokens.get('completion'),
+                plan.get('duration_ms'), plan['status'] in ('done', 'fallback'), plan.get('error'),
+            )
+        figures = {
+            'items': kept,
+            'status': plan['status'],
+            'error': plan.get('error'),
+            'model': plan.get('model'),
+            'duration_ms': plan.get('duration_ms'),
+            'wait_ms': _elapsed_ms(started),
+            'placement': report,
+        }
+        self._emit('figures', {'status': plan['status'], 'items': kept, 'placement': report,
+                               'sections': {k: texts[k] for k in changed}})
+        self._emit('stage', {'stage': 'figures', 'status': 'done' if kept or plan['status'] != 'failed' else 'failed',
+                             'figures': sum(1 for it in kept if it['kind'] == 'figure'),
+                             'tables': sum(1 for it in kept if it['kind'] == 'table'),
+                             'error': plan.get('error')})
+        return figures
+
     def _model_two(self, texts, literature):
         """
         Stage 2: Model II checks the fresh paper and rewrites what is too close
@@ -239,6 +329,8 @@ class GenerationRun:
             self._emit('stage', {'stage': 'model1', 'status': 'running'})
 
             questionnaire, expansion = self._expand(self.questionnaire)
+            # Model III works in parallel with everything below.
+            figure_handle = self._start_figures(questionnaire)
 
             # Everything citable, numbered once for the whole paper.
             retrieved = self.pipeline.retrieve_all(questionnaire)
@@ -269,6 +361,8 @@ class GenerationRun:
             if ref_error:
                 failed.append('references')
 
+            figures = self._figures(figure_handle, questionnaire, texts)
+
             retrieved_chunks, sources, section_sources = summarize_sources(outcomes)
             metadata = {
                 'model': self.model,
@@ -281,6 +375,7 @@ class GenerationRun:
                 'max_workers': MAX_WORKERS,
                 'failed_sections': failed,
                 'citations': citation_stats,
+                'figures': figures,
                 # What the model was shown besides the corpus, so the plagiarism
                 # checker can compare the text against these abstracts too.
                 'literature': [

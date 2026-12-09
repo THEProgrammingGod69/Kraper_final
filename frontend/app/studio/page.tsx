@@ -15,7 +15,7 @@ import { api, stream, ApiError } from '@/lib/api';
 import {
   COMPLETION, EXPANDED_GROUPS, RESEARCH_TYPES, SAMPLE, answersKey, formAnswers, isHypothetical, missingForStep, suggestDomain,
 } from '@/lib/questionnaire';
-import type { Draft, ExpandedKey } from '@/lib/types';
+import { FORMATS, type Draft, type ExpandedKey, type FormattingMode } from '@/lib/types';
 
 const STEPS = [
   { title: 'Your work', sub: 'Topic, problem, contribution' },
@@ -29,7 +29,7 @@ const ease = [0.16, 1, 0.3, 1] as const;
 
 export default function StudioPage() {
   const router = useRouter();
-  const { draft, step, setStep, set, patch, expansion, setExpansion, deplagiarize, setDeplagiarize, reset } = useDraft();
+  const { draft, step, setStep, set, patch, expansion, setExpansion, deplagiarize, setDeplagiarize, format, setFormat, reset } = useDraft();
   const { config, userEmail } = useEngine();
   const [hydrated, setHydrated] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
@@ -73,7 +73,7 @@ export default function StudioPage() {
     setRun(state);
     try {
       await stream('/generate', {
-        authors: draft.authors, ...formAnswers(draft), expanded: expansion.fields, deplagiarize,
+        authors: draft.authors, ...formAnswers(draft), expanded: expansion.fields, deplagiarize, formatting_mode: format,
       }, ({ event, data }) => { state = applyEvent(state, event, data); setRun(state); }, ctrl.signal);
       if (!state.done && !state.error) { state = { ...state, error: 'The connection closed early. Your paper may still be finishing; check the library.' }; setRun(state); }
     } catch (e) {
@@ -136,6 +136,7 @@ export default function StudioPage() {
                   loading={expanding} error={error} expansion={expansion}
                   onField={(k, v) => expansion && setExpansion({ ...expansion, fields: { ...expansion.fields, [k]: v } })}
                   deplagiarize={deplagiarize} setDeplagiarize={setDeplagiarize}
+                  format={format} setFormat={setFormat}
                   rewriter={config?.pipeline.rewriter.model}
                   retry={() => setExpansion(null)}
                 />
@@ -307,9 +308,10 @@ function StepFindings({ draft, set }: { draft: Draft; set: SetFn }) {
   );
 }
 
-function StepReview({ loading, error, expansion, onField, deplagiarize, setDeplagiarize, rewriter, retry }: {
+function StepReview({ loading, error, expansion, onField, deplagiarize, setDeplagiarize, format, setFormat, rewriter, retry }: {
   loading: boolean; error: string | null; expansion: ReturnType<typeof useDraft.getState>['expansion'];
-  onField: (k: ExpandedKey, v: string) => void; deplagiarize: boolean; setDeplagiarize: (v: boolean) => void; rewriter?: string; retry: () => void;
+  onField: (k: ExpandedKey, v: string) => void; deplagiarize: boolean; setDeplagiarize: (v: boolean) => void;
+  format: FormattingMode; setFormat: (f: FormattingMode) => void; rewriter?: string; retry: () => void;
 }) {
   return (
     <div className="space-y-5">
@@ -321,6 +323,25 @@ function StepReview({ loading, error, expansion, onField, deplagiarize, setDepla
           <p className="mt-1 text-[13px] leading-relaxed text-lavender/55">After drafting, detect sentences that sit too close to a source and rewrite them{rewriter ? <> with <span className="font-mono text-[12px] text-lavender">{rewriter}</span></> : ''}. You can also run it later from the paper.</p>
         </div>
         <Toggle checked={deplagiarize} onChange={setDeplagiarize} label="Run Model II automatically" />
+      </div>
+
+      <div className="surface rounded-2xl p-6">
+        <p className="text-[14.5px] font-medium text-white">Paper format</p>
+        <p className="mt-1 text-[13px] leading-relaxed text-lavender/55">Sets the layout, fonts, numbering and reference style of the PDF and LaTeX. Model III&apos;s flowcharts and tables are placed for this format. You can switch later from the paper.</p>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Paper format">
+          {FORMATS.map((f) => (
+            <button key={f.id} role="radio" aria-checked={format === f.id} onClick={() => setFormat(f.id)}
+              className={`focus-ring rounded-xl border px-4 py-3 text-left transition-colors ${format === f.id ? 'border-lavender/50 bg-lavender/[0.07]' : 'hairline hover:border-[var(--line-strong)]'}`}>
+              <span className="flex items-center gap-2 text-[13.5px] text-white">
+                <span className={`grid h-3.5 w-3.5 place-items-center rounded-full border ${format === f.id ? 'border-lavender' : 'border-lavender/30'}`}>
+                  {format === f.id && <span className="h-1.5 w-1.5 rounded-full bg-lavender" />}
+                </span>
+                {f.label}
+              </span>
+              <span className="mt-0.5 block pl-5.5 text-[11.5px] text-lavender/45">{f.sub}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {loading && (

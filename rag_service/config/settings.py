@@ -82,6 +82,15 @@ class Settings(BaseSettings):
     # to the source; cited copies always get rewritten.
     DEPLAG_CITED_PARAPHRASE_SIMILARITY: float = Field(default=0.88, ge=0, le=1)
 
+    # --- Model III: the figure and table designer (core/figures/) ---
+    # Runs on its own thread alongside the section writers and plans the
+    # paper's flowcharts and tables. Every FIGURE_* value falls back to Model I's.
+    FIGURES_ENABLED: bool = True
+    FIGURE_PROVIDER: Optional[Provider] = None
+    FIGURE_MODEL: Optional[str] = None
+    FIGURE_API_KEY: Optional[str] = None
+    FIGURE_BASE_URL: Optional[str] = None
+
     # --- Supabase (optional) ---
     # Set both to store papers in Supabase and require sign-in. Leave them unset
     # and the service runs in guest mode: no sign-in, papers kept in a local JSON
@@ -251,6 +260,31 @@ class Settings(BaseSettings):
     @property
     def deplag_api_key(self) -> Optional[str]:
         return self.DEPLAG_API_KEY or self._key_for(self.deplag_provider)
+
+    # Model III connection: the same piece-by-piece fallback to Model I.
+    @property
+    def figure_provider(self) -> str:
+        return self.FIGURE_PROVIDER or self.LLM_PROVIDER
+
+    @property
+    def figure_model(self) -> str:
+        if self.FIGURE_MODEL:
+            return self.FIGURE_MODEL
+        if self.figure_provider == self.LLM_PROVIDER:
+            return self.MODEL_NAME
+        return DEFAULT_MODELS[self.figure_provider]
+
+    @property
+    def figure_base_url(self) -> str:
+        if self.FIGURE_BASE_URL:
+            return self.FIGURE_BASE_URL
+        if self.figure_provider == self.LLM_PROVIDER:
+            return self.llm_base_url
+        return PROVIDER_BASE_URLS[self.figure_provider]
+
+    @property
+    def figure_api_key(self) -> Optional[str]:
+        return self.FIGURE_API_KEY or self._key_for(self.figure_provider)
 
 
 def _load_settings() -> Settings:

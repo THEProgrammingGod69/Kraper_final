@@ -93,6 +93,9 @@ def create_paper(user_id, questionnaire) -> str:
         'research_topic': topic,
         'status': 'draft',
     }
+    mode = str(questionnaire.get('formatting_mode') or '').upper()
+    if mode in ('IEEE', 'SPRINGER'):          # the formats Kraper can typeset
+        row['formatting_mode'] = mode
     try:
         res = _db().table('papers').insert(row).execute()
     except APIError as e:
@@ -155,13 +158,18 @@ def upsert_section(user_id, paper_id, section_key, heading, display_order, conte
     _db().table('paper_sections').upsert(row, on_conflict='paper_id,section_key').execute()
 
 
-def update_section_content(user_id, paper_id, section_key, content):
-    """Rewrite one section's text (e.g. after citation renumbering), keeping its provenance."""
+def update_section_content(user_id, paper_id, section_key, content, status=None):
+    """Rewrite one section's text (citation renumbering, figures, a user edit), keeping its provenance."""
     if section_key not in SECTION_ORDER:
         raise ValueError(f'unknown section_key {section_key!r}')
+    if status is not None and status not in SECTION_STATUSES:
+        raise ValueError(f'invalid section status {status!r}')
     _require_paper(user_id, paper_id)
+    fields = {'content': content}
+    if status:
+        fields['status'] = status
     # Ownership verified above; paper_sections has no user_id column.
-    _db().table('paper_sections').update({'content': content}) \
+    _db().table('paper_sections').update(fields) \
         .eq('paper_id', paper_id).eq('section_key', section_key).execute()
 
 
@@ -188,7 +196,7 @@ def load_paper_bundle(user_id, paper_id):
         'paper': paper,
         'authors': rows('paper_authors', 'position,name,email,department,institution,orcid,is_corresponding', 'position'),
         'sections': rows('paper_sections', 'id,section_key,heading,display_order,content,latex_content,status', 'display_order'),
-        'references': rows('paper_references', 'position,raw_citation,title,doi,url,source,is_verified', 'position'),
+        'references': rows('paper_references', 'position,raw_citation,title,authors,venue,year,doi,url,source,is_verified', 'position'),
         'assets': rows('paper_assets', 'id,section_id,storage_path,file_name,mime_type,label,caption,display_order,created_at',
                        'display_order'),
     }
@@ -329,6 +337,15 @@ def mark_paper_status(user_id, paper_id, status):
     if status == 'generated':
         fields['last_generated_at'] = datetime.now(timezone.utc).isoformat()
     _update_paper(user_id, paper_id, fields)
+
+
+FORMATTING_MODES = {'IEEE', 'SPRINGER', 'ACM', 'ELSEVIER'}
+
+
+def set_formatting_mode(user_id, paper_id, mode):
+    if mode not in FORMATTING_MODES:
+        raise ValueError(f'invalid formatting mode {mode!r}')
+    _update_paper(user_id, paper_id, {'formatting_mode': mode})
 
 
 def set_generation_metadata(user_id, paper_id, metadata):

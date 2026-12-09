@@ -143,6 +143,29 @@ export interface Originality {
   rewritten: number; unresolved: number; rounds: number; rewriter: ModelRef | null; checked_at: string;
 }
 
+export type FormattingMode = 'IEEE' | 'SPRINGER';
+
+export const FORMATS: { id: FormattingMode; label: string; sub: string }[] = [
+  { id: 'IEEE', label: 'IEEE', sub: 'Conference, two columns, US Letter' },
+  { id: 'SPRINGER', label: 'Springer LNCS', sub: 'Lecture Notes, one column, A4' },
+];
+
+export interface FlowNode { id: string; label: string; shape?: string }
+export interface FlowEdge { from: string; to: string; label?: string }
+
+/** A figure or table from Model III. Placed in the text by [[FIGURE id]] / [[TABLE id]] markers. */
+export interface FigureItem {
+  id: string;
+  kind: 'figure' | 'table';
+  type: string;
+  section_key: string;
+  caption: string;
+  table?: { columns: string[]; rows: string[][]; align?: ('left' | 'right' | 'center')[] } | null;
+  flowchart?: { nodes: FlowNode[]; edges: FlowEdge[]; direction?: string } | null;
+  svg?: string | null;
+  source?: string | null;
+}
+
 export interface PaperListItem {
   id: string; title: string; domain: string | null; research_topic: string | null; status: string;
   formatting_mode: string; created_at: string; updated_at: string; last_generated_at: string | null;
@@ -168,6 +191,7 @@ export interface PaperDetail {
     sources?: { source: string; page: number; title: string }[];
   };
   report: Report | null;
+  figures: FigureItem[];
 }
 
 export interface Conference {

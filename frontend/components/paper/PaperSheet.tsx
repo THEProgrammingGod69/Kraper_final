@@ -3,9 +3,26 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useMemo, useState } from 'react';
 import { Check, PencilLine, X } from 'lucide-react';
-import { renderSection, type Mark } from '@/lib/render';
-import { romanFor, VERDICT_LABEL, isCopy, isFlagged } from '@/lib/sections';
-import type { PaperDetail, Section } from '@/lib/types';
+import { numberFloats } from '@/lib/figures';
+import { renderSection, type FloatCtx, type Mark } from '@/lib/render';
+import { SECTIONS, romanFor, VERDICT_LABEL, isCopy, isFlagged } from '@/lib/sections';
+import type { FormattingMode, PaperDetail, Section } from '@/lib/types';
+
+export const modeOf = (paper: PaperDetail): FormattingMode => (paper.paper.formatting_mode === 'SPRINGER' ? 'SPRINGER' : 'IEEE');
+
+/** Figures/tables context for the renderer: items by id and their numbers in reading order. */
+export function floatCtx(paper: PaperDetail, mode: FormattingMode): FloatCtx {
+  const items = paper.figures ?? [];
+  const sections = paper.sections.filter((s) => s.section_key !== 'references').map((s) => [s.section_key, s.content] as [string, string | null]);
+  return { items: new Map(items.map((it) => [it.id, it])), numbers: numberFloats(sections, items), mode };
+}
+
+/** "IV" in IEEE, "4" in Springer LNCS. */
+export function sectionNumber(key: string, mode: FormattingMode) {
+  const r = romanFor(key);
+  if (!r || mode === 'IEEE') return r;
+  return String(SECTIONS.filter((x) => x.roman).findIndex((x) => x.key === key) + 1);
+}
 
 export type Layers = { flagged: boolean; rewrites: boolean };
 
@@ -41,15 +58,16 @@ export function marksFor(paper: PaperDetail, s: Section, layers: Layers): Mark[]
   return marks.sort((a, b) => a.start - b.start);
 }
 
-function SectionBlock({ paper, s, layers, onSave }: {
-  paper: PaperDetail; s: Section; layers: Layers; onSave: (key: string, content: string) => Promise<void>;
+function SectionBlock({ paper, s, layers, onSave, ctx }: {
+  paper: PaperDetail; s: Section; layers: Layers; onSave: (key: string, content: string) => Promise<void>; ctx: FloatCtx;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(s.content ?? '');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const marks = useMemo(() => marksFor(paper, s, layers), [paper, s, layers]);
-  const roman = romanFor(s.section_key);
+  const roman = sectionNumber(s.section_key, ctx.mode);
+  const ieee = ctx.mode === 'IEEE';
   const isAbstract = s.section_key === 'abstract';
   const isKeywords = s.section_key === 'keywords';
 
@@ -61,9 +79,15 @@ function SectionBlock({ paper, s, layers, onSave }: {
   };
 
   const heading = isAbstract || isKeywords ? null : (
-    <h3 className="mb-3 mt-8 text-center font-read text-[13.5px] font-semibold uppercase tracking-[0.14em] text-[#2c2740]">
-      {roman && <span className="mr-2">{roman}.</span>}{s.heading}
-    </h3>
+    ieee ? (
+      <h3 className="mb-3 mt-8 text-center font-read text-[13.5px] font-semibold uppercase tracking-[0.14em] text-[#2c2740]">
+        {roman && <span className="mr-2">{roman}.</span>}{s.heading}
+      </h3>
+    ) : (
+      <h3 className="mb-3 mt-8 font-read text-[17px] font-bold text-[#2c2740]">
+        {roman && <span className="mr-3">{roman}</span>}{s.heading}
+      </h3>
+    )
   );
 
   return (
@@ -85,7 +109,7 @@ function SectionBlock({ paper, s, layers, onSave }: {
               style={{ height: Math.min(720, Math.max(220, text.split('\n').length * 26 + text.length / 3)) }}
             />
             <div className="mt-2 flex items-center justify-between font-sans">
-              <span className="text-[12px] text-[#6a6380]">{text.trim().split(/\s+/).filter(Boolean).length} words · markdown: **bold**, $math$, [n] citations, - lists</span>
+              <span className="text-[12px] text-[#6a6380]">{text.trim().split(/\s+/).filter(Boolean).length} words · **bold**, $math$, [n] citations, - lists, [[ref:fig1]] figure refs</span>
               <span className="flex gap-2">
                 {err && <span className="self-center text-[12px] text-[#c2474a]">{err}</span>}
                 <button onClick={() => setEditing(false)} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] text-[#4a4360] hover:bg-black/5"><X className="h-3.5 w-3.5" />Cancel</button>
@@ -94,19 +118,31 @@ function SectionBlock({ paper, s, layers, onSave }: {
             </div>
           </motion.div>
         ) : isAbstract ? (
-          <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-[15px] font-semibold [&_p]:text-justify">
-            <div className="[&>p:first-child]:before:mr-1 [&>p:first-child]:before:italic [&>p:first-child]:before:content-['Abstract—']">
-              {renderSection(s.content ?? '', marks, s.section_key)}
-            </div>
-          </motion.div>
+          ieee ? (
+            <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-[15px] font-semibold [&_p]:text-justify">
+              <div className="[&>p:first-child]:before:mr-1 [&>p:first-child]:before:italic [&>p:first-child]:before:content-['Abstract—']">
+                {renderSection(s.content ?? '', marks, s.section_key, ctx)}
+              </div>
+            </motion.div>
+          ) : (
+            <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mx-auto max-w-[88%] text-[14.5px] [&_p]:text-justify">
+              <div className="[&>p:first-child]:before:mr-1.5 [&>p:first-child]:before:font-bold [&>p:first-child]:before:content-['Abstract.']">
+                {renderSection(s.content ?? '', marks, s.section_key, ctx)}
+              </div>
+            </motion.div>
+          )
         ) : isKeywords ? (
-          <motion.p key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mt-3 text-[15px] font-semibold">
-            <em className="mr-1">Index Terms—</em>{(s.content ?? '').replace(/^\s*(keywords|index terms)\s*[:—-]\s*/i, '').trim()}
+          <motion.p key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className={ieee ? 'mt-3 text-[15px] font-semibold' : 'mx-auto mt-3 max-w-[88%] text-[14.5px]'}>
+            {ieee ? <em className="mr-1">Index Terms—</em> : <strong className="mr-1.5">Keywords:</strong>}
+            {(() => {
+              const kw = (s.content ?? '').replace(/^\s*(keywords|index terms)\s*[:—-]\s*/i, '').trim();
+              return ieee ? kw : kw.split(/\s*[,;]\s*/).filter(Boolean).join(' · ');
+            })()}
           </motion.p>
         ) : (
           <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
             {s.content?.trim()
-              ? renderSection(s.content, marks, s.section_key)
+              ? renderSection(s.content, marks, s.section_key, ctx)
               : <p className="text-center font-sans text-[13px] italic text-[#8a83a0]">This section was not generated.</p>}
           </motion.div>
         )}
@@ -119,6 +155,8 @@ export default function PaperSheet({ paper, layers, onSave }: {
   paper: PaperDetail; layers: Layers; onSave: (key: string, content: string) => Promise<void>;
 }) {
   const body = paper.sections.filter((s) => s.section_key !== 'references');
+  const mode = modeOf(paper);
+  const ctx = useMemo(() => floatCtx(paper, mode), [paper, mode]);
   return (
     <article id="print-root" className="paper-prose relative mx-auto w-full max-w-[820px] rounded-[6px] bg-paper px-[clamp(24px,7%,80px)] pb-20 pt-16 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.75),0_0_0_1px_rgba(255,255,255,0.06)]">
       <header className="mb-10 text-center">
@@ -137,7 +175,7 @@ export default function PaperSheet({ paper, layers, onSave }: {
         )}
       </header>
 
-      {body.map((s) => <SectionBlock key={s.section_key} paper={paper} s={s} layers={layers} onSave={onSave} />)}
+      {body.map((s) => <SectionBlock key={s.section_key} paper={paper} s={s} layers={layers} onSave={onSave} ctx={ctx} />)}
 
       {paper.references.length > 0 && (
         <section id="sec-references" className="scroll-mt-28">

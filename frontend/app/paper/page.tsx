@@ -4,16 +4,16 @@ import { AnimatePresence, motion } from 'framer-motion';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Loader2, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, FileText, Loader2, PenLine, Sparkles, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Inspector, { type Tab } from '@/components/paper/Inspector';
-import PaperSheet, { type Layers, marksFor } from '@/components/paper/PaperSheet';
+import PaperSheet, { type Layers, floatCtx, marksFor, modeOf, sectionNumber } from '@/components/paper/PaperSheet';
+import TypesetView from '@/components/paper/TypesetView';
 import { applyEvent, initialRun, type RunState } from '@/components/studio/RunConsole';
 import { api, stream, ApiError } from '@/lib/api';
 import { useEngine } from '@/lib/engine';
-import { exportDocx, exportLatex, exportMarkdown } from '@/lib/export';
-import { romanFor } from '@/lib/sections';
-import type { PaperDetail } from '@/lib/types';
+import { exportDocx, exportLatex, exportMarkdown, exportPdf } from '@/lib/export';
+import { FORMATS, type FormattingMode, type PaperDetail } from '@/lib/types';
 
 function Toast({ msg, tone, onClose }: { msg: string; tone: 'ok' | 'err'; onClose: () => void }) {
   useEffect(() => { const t = setTimeout(onClose, 5200); return () => clearTimeout(t); }, [onClose]);
@@ -61,6 +61,8 @@ function Workspace() {
   const [run, setRun] = useState<RunState | null>(null);
   const [toast, setToast] = useState<{ msg: string; tone: 'ok' | 'err' } | null>(null);
   const [active, setActive] = useState<string>('abstract');
+  const [view, setView] = useState<'review' | 'typeset'>('review');
+  const [switching, setSwitching] = useState(false);
   const abort = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -123,23 +125,42 @@ function Workspace() {
     finally { setBusy(null); }
   };
 
+  const mode: FormattingMode = paper ? modeOf(paper) : 'IEEE';
+
+  const changeMode = async (next: FormattingMode) => {
+    if (!id || !paper || next === mode) return;
+    setSwitching(true);
+    try {
+      await api.setFormat(id, next);
+      setPaper({ ...paper, paper: { ...paper.paper, formatting_mode: next } });
+    } catch (e) { setToast({ msg: (e as Error).message, tone: 'err' }); }
+    finally { setSwitching(false); }
+  };
+
   const doExport = async (kind: 'tex' | 'docx' | 'md' | 'pdf') => {
     if (!paper || !id) return;
     try {
-      if (kind === 'md') exportMarkdown(paper);
-      else if (kind === 'docx') await exportDocx(paper);
-      else if (kind === 'pdf') { setLayers({ flagged: false, rewrites: false }); setTimeout(() => window.print(), 120); }
-      else { const r = await api.format(id, 'IEEE'); exportLatex(paper.paper.title, r.latex); }
+      if (kind === 'md') exportMarkdown(paper, mode);
+      else if (kind === 'docx') await exportDocx(paper, mode);
+      else if (kind === 'pdf') { const r = await api.pdf(id, mode); exportPdf(paper.paper.title, mode, r.blob); }
+      else { const r = await api.format(id, mode); exportLatex(paper.paper.title, r.latex, mode); }
     } catch (e) { setToast({ msg: (e as Error).message, tone: 'err' }); }
   };
 
   const outline = useMemo(() => {
     if (!paper) return [];
+    const m = modeOf(paper);
     return paper.sections.map((s) => {
       const n = marksFor(paper, s, { flagged: true, rewrites: false }).length;
       const rw = marksFor(paper, s, { flagged: false, rewrites: true }).length;
-      return { key: s.section_key, heading: s.heading, roman: romanFor(s.section_key), flagged: n, rewrites: rw, empty: !s.content?.trim() };
+      return { key: s.section_key, heading: s.heading, roman: sectionNumber(s.section_key, m), flagged: n, rewrites: rw, empty: !s.content?.trim() };
     });
+  }, [paper]);
+
+  const floatCount = useMemo(() => {
+    if (!paper) return { figures: 0, tables: 0 };
+    const nums = Object.values(floatCtx(paper, modeOf(paper)).numbers);
+    return { figures: nums.filter((n) => n.kind === 'figure').length, tables: nums.filter((n) => n.kind === 'table').length };
   }, [paper]);
 
   if (!id) {
@@ -171,10 +192,27 @@ function Workspace() {
             <p className="truncate text-[14px] text-white">{paper.paper.title}</p>
             <p className="font-mono text-[10.5px] text-lavender/40">
               {words.toLocaleString()} words · {paper.references.length} refs
+              {floatCount.figures + floatCount.tables > 0 ? ` · ${floatCount.figures} fig · ${floatCount.tables} tab` : ''}
               {paper.metadata.model ? ` · ${paper.metadata.model}` : ''}
             </p>
           </div>
-          <div className="hidden items-center gap-1 rounded-xl border hairline p-1 md:flex">
+          <div className="flex items-center gap-1 rounded-xl border hairline p-1" role="tablist" aria-label="View">
+            {([['review', 'Review', PenLine], ['typeset', 'Typeset PDF', FileText]] as const).map(([k, label, Icon]) => (
+              <button key={k} role="tab" aria-selected={view === k} onClick={() => setView(k)}
+                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] transition-colors ${view === k ? 'bg-white/[0.08] text-white' : 'text-lavender/50 hover:text-white'}`}>
+                <Icon className="h-3 w-3" />{label}
+              </button>
+            ))}
+          </div>
+          <label className="relative flex items-center" title="Paper format: changes numbering, layout, the PDF and the LaTeX">
+            <span className="sr-only">Paper format</span>
+            <select value={mode} disabled={switching} onChange={(e) => changeMode(e.target.value as FormattingMode)}
+              className="focus-ring h-8 cursor-pointer appearance-none rounded-lg border hairline bg-ink-850 pl-3 pr-7 text-[12px] text-white disabled:opacity-60">
+              {FORMATS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+            </select>
+            {switching ? <Loader2 className="pointer-events-none absolute right-2 h-3 w-3 animate-spin text-lavender" /> : <span className="pointer-events-none absolute right-2.5 text-[9px] text-lavender/50">▼</span>}
+          </label>
+          <div className={`hidden items-center gap-1 rounded-xl border hairline p-1 ${view === 'review' ? 'xl:flex' : ''}`}>
             {([['flagged', 'Flagged', 'bg-copy'], ['rewrites', 'Rewrites', 'bg-orig']] as const).map(([k, label, dot]) => (
               <button key={k} onClick={() => setLayers({ ...layers, [k]: !layers[k] })}
                 className={`flex items-center gap-2 rounded-lg px-2.5 py-1 text-[12px] transition-colors ${layers[k] ? 'bg-white/[0.06] text-white' : 'text-lavender/45 hover:text-white'}`}>
@@ -212,8 +250,14 @@ function Workspace() {
 
         {/* paper */}
         <div className="min-w-0">
-          <PaperSheet paper={paper} layers={layers} onSave={save} />
-          <p className="mt-6 text-center font-mono text-[10.5px] text-lavender/30 print:hidden">hover a section to edit it · hover a highlight to see its source</p>
+          {view === 'review' ? (
+            <>
+              <PaperSheet paper={paper} layers={layers} onSave={save} />
+              <p className="mt-6 text-center font-mono text-[10.5px] text-lavender/30 print:hidden">hover a section to edit it · hover a highlight to see its source · Typeset PDF shows the final {FORMATS.find((f) => f.id === mode)?.label} layout</p>
+            </>
+          ) : (
+            <TypesetView id={id} mode={mode} revision={paper.sections} />
+          )}
         </div>
 
         {/* inspector */}
@@ -221,7 +265,7 @@ function Workspace() {
           <div className="flex h-full flex-col">
             <AnimatePresence>{run && <LiveModelTwo run={run} />}</AnimatePresence>
             <div className="min-h-0 flex-1">
-              <Inspector paper={paper} tab={tab} setTab={setTab} busy={busy} onDeplag={deplag} onCheck={check} onJump={jump} onExport={doExport} />
+              <Inspector paper={paper} mode={mode} tab={tab} setTab={setTab} busy={busy} onDeplag={deplag} onCheck={check} onJump={(k) => { setView('review'); setTimeout(() => jump(k), 60); }} onExport={doExport} />
             </div>
             {config?.pipeline && (
               <div className="border-t hairline px-5 py-2.5 font-mono text-[10px] text-lavender/35">

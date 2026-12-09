@@ -6,7 +6,7 @@ import { ArrowRight, Download, FileCode2, FileText, FileType2, Printer, RefreshC
 import { Bar, ScoreRing } from '@/components/ui/Score';
 import Button from '@/components/ui/Button';
 import { VERDICT_LABEL, isCopy } from '@/lib/sections';
-import type { Change, PaperDetail, Report } from '@/lib/types';
+import { FORMATS, type Change, type FormattingMode, type PaperDetail, type Report } from '@/lib/types';
 
 export type Tab = 'originality' | 'rewrites' | 'sources' | 'export';
 
@@ -17,8 +17,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'export', label: 'Export' },
 ];
 
-export default function Inspector({ paper, tab, setTab, busy, onDeplag, onCheck, onJump, onExport }: {
-  paper: PaperDetail; tab: Tab; setTab: (t: Tab) => void; busy: null | 'deplag' | 'check';
+export default function Inspector({ paper, mode, tab, setTab, busy, onDeplag, onCheck, onJump, onExport }: {
+  paper: PaperDetail; mode: FormattingMode; tab: Tab; setTab: (t: Tab) => void; busy: null | 'deplag' | 'check';
   onDeplag: () => void; onCheck: () => void; onJump: (key: string) => void;
   onExport: (kind: 'tex' | 'docx' | 'md' | 'pdf') => Promise<void> | void;
 }) {
@@ -38,7 +38,7 @@ export default function Inspector({ paper, tab, setTab, busy, onDeplag, onCheck,
         {tab === 'originality' && <OriginalityPanel paper={paper} busy={busy} onDeplag={onDeplag} onCheck={onCheck} onJump={onJump} />}
         {tab === 'rewrites' && <RewritesPanel changes={dep?.changes ?? []} onJump={onJump} model={dep?.model.model} />}
         {tab === 'sources' && <SourcesPanel paper={paper} />}
-        {tab === 'export' && <ExportPanel onExport={onExport} />}
+        {tab === 'export' && <ExportPanel onExport={onExport} mode={mode} />}
       </div>
     </div>
   );
@@ -197,17 +197,19 @@ function SourcesPanel({ paper }: { paper: PaperDetail }) {
   );
 }
 
-function ExportPanel({ onExport }: { onExport: (k: 'tex' | 'docx' | 'md' | 'pdf') => Promise<void> | void }) {
+function ExportPanel({ onExport, mode }: { onExport: (k: 'tex' | 'docx' | 'md' | 'pdf') => Promise<void> | void; mode: FormattingMode }) {
+  const fmt = FORMATS.find((f) => f.id === mode)!;
   const [busy, setBusy] = useState<string | null>(null);
   const run = async (k: 'tex' | 'docx' | 'md' | 'pdf') => { setBusy(k); try { await onExport(k); } finally { setBusy(null); } };
   const items = [
-    { k: 'tex' as const, icon: FileCode2, title: 'IEEE LaTeX', sub: 'IEEEtran, rendered on the server' },
-    { k: 'docx' as const, icon: FileType2, title: 'Word document', sub: '.docx, Times New Roman' },
-    { k: 'pdf' as const, icon: Printer, title: 'PDF', sub: 'Print the paper view, save as PDF' },
-    { k: 'md' as const, icon: FileText, title: 'Markdown', sub: 'Plain text with headings' },
+    { k: 'pdf' as const, icon: Printer, title: `${fmt.label} PDF`, sub: `Print-ready · ${fmt.sub}` },
+    { k: 'tex' as const, icon: FileCode2, title: `${fmt.label} LaTeX`, sub: mode === 'IEEE' ? 'IEEEtran, figures as TikZ' : 'llncs + splncs04, figures as TikZ' },
+    { k: 'docx' as const, icon: FileType2, title: 'Word document', sub: '.docx, Times New Roman, tables included' },
+    { k: 'md' as const, icon: FileText, title: 'Markdown', sub: 'Plain text with headings and tables' },
   ];
   return (
     <div className="space-y-2">
+      <p className="pb-1 text-[11.5px] text-lavender/45">Format: <span className="text-lavender-soft">{fmt.label}</span>. Switch it from the toolbar.</p>
       {items.map(({ k, icon: Icon, title, sub }) => (
         <button key={k} onClick={() => run(k)} disabled={!!busy} className="focus-ring group flex w-full items-center gap-4 rounded-xl border hairline px-4 py-3.5 text-left transition-colors hover:border-[var(--line-strong)] hover:bg-white/[0.02] disabled:opacity-60">
           <span className="grid h-9 w-9 place-items-center rounded-lg bg-lavender/[0.07] text-lavender"><Icon className="h-4 w-4" /></span>

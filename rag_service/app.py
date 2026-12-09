@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -43,6 +44,8 @@ from core import conference_scraper
 from core.generation import GenerationRun
 from core.input_expansion import expand_questionnaire
 from core.rag_pipeline import get_rag_pipeline
+from core.figures import flowchart
+from core.typeset.document import render_pdf
 from recommendations_api import recommendations_bp
 
 logger = logging.getLogger("app")
@@ -302,7 +305,8 @@ def format_paper(paper_id):
     except ValueError as e:
         return jsonify({'error': 'InvalidRequest', 'message': str(e)}), 400
 
-    rendered = template.render(formatting.PaperBundle(**bundle))
+    figures = (db.generation_metadata(g.user_id, paper_id).get('figures') or {}).get('items') or []
+    rendered = template.render(formatting.PaperBundle(**bundle, figures=figures))
 
     # Persist per-section LaTeX only where it changed: every change to
     # latex_content bumps the section's version history.
@@ -431,9 +435,84 @@ def get_paper(paper_id):
         'sections': [{k: s.get(k) for k in ('section_key', 'heading', 'display_order', 'content', 'status')}
                      for s in bundle['sections']],
         'references': bundle['references'],
-        'metadata': {k: v for k, v in metadata.items() if k != 'literature'},
+        'metadata': {k: v for k, v in metadata.items() if k not in ('literature', 'figures')},
+        'figures': _figure_payload((metadata.get('figures') or {}).get('items')),
         'report': report,
     }), 200
+
+
+PDF_MODES = ('IEEE', 'SPRINGER')
+
+
+def _figure_payload(items):
+    """Figure store items for the client, flowcharts with their SVG drawing."""
+    out = []
+    for it in items or []:
+        item = {k: it.get(k) for k in ('id', 'kind', 'type', 'section_key', 'caption', 'table', 'flowchart', 'source')}
+        if it.get('kind') == 'figure' and it.get('flowchart'):
+            try:
+                item['svg'] = flowchart.svg(flowchart.layout(it['flowchart'], 248))
+            except Exception as e:
+                logger.warning("Could not draw figure %s: %s", it.get('id'), e)
+                item['svg'] = None
+        out.append(item)
+    return out
+
+
+@app.route('/papers/<paper_id>', methods=['PATCH'])
+@require_auth
+def update_paper(paper_id):
+    """Change paper settings. Body: {"formatting_mode": "IEEE" | "SPRINGER"}"""
+    if not _valid_paper_id(paper_id):
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    body = request.get_json(silent=True) or {}
+    mode = str(body.get('formatting_mode') or '').upper()
+    if mode not in PDF_MODES:
+        return jsonify({'error': 'InvalidRequest',
+                        'message': f'formatting_mode must be one of {", ".join(PDF_MODES)}'}), 400
+    try:
+        db.set_formatting_mode(g.user_id, paper_id, mode)
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    return jsonify({'paper_id': paper_id, 'formatting_mode': mode}), 200
+
+
+@app.route('/papers/<paper_id>/pdf', methods=['GET'])
+@require_auth
+def paper_pdf(paper_id):
+    """
+    The paper typeset as a print-ready PDF (core/typeset): IEEE conference or
+    Springer LNCS. ?mode= overrides the paper's formatting_mode; ?download=1
+    sends it as an attachment. The X-Typeset-Report header carries page count,
+    float placement and warnings as JSON.
+    """
+    if not _valid_paper_id(paper_id):
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    try:
+        bundle = db.load_paper_bundle(g.user_id, paper_id)
+        metadata = db.generation_metadata(g.user_id, paper_id)
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    mode = str(request.args.get('mode') or bundle['paper'].get('formatting_mode') or 'IEEE').upper()
+    if mode not in PDF_MODES:
+        return jsonify({'error': 'FormatNotSupported', 'message': f'{mode} is not available as PDF',
+                        'supported': list(PDF_MODES)}), 501
+    if not any((s.get('content') or '').strip() for s in bundle['sections']):
+        return jsonify({'error': 'NotReady', 'message': 'The paper has no text yet'}), 409
+    try:
+        pdf, report = render_pdf(bundle, metadata.get('figures') or {}, mode)
+    except Exception as e:
+        logger.exception("Typesetting paper %s as %s failed", paper_id, mode)
+        return jsonify({'error': 'TypesetError', 'message': str(e)}), 500
+    title = (bundle['paper'].get('title') or 'paper').strip()
+    safe = re.sub(r'[^A-Za-z0-9]+', '_', title).strip('_')[:60] or 'paper'
+    disposition = 'attachment' if request.args.get('download') in ('1', 'true') else 'inline'
+    resp = Response(pdf, mimetype='application/pdf')
+    resp.headers['Content-Disposition'] = f'{disposition}; filename="{safe}_{mode}.pdf"'
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Typeset-Report'] = json.dumps({k: report[k] for k in ('pages', 'warnings')})
+    resp.headers['Access-Control-Expose-Headers'] = 'X-Typeset-Report, Content-Disposition'
+    return resp
 
 
 @app.route('/papers/<paper_id>', methods=['DELETE'])

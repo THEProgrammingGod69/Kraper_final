@@ -12,7 +12,7 @@ import json
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from langchain_community.vectorstores import FAISS
@@ -22,6 +22,7 @@ from .llm_client import LLMResult, get_llm_client
 from config.prompts import SYSTEM_PROMPT, build_generation_prompt
 from config.sections import SECTIONS, SECTIONS_BY_KEY, STAGES
 from config.settings import settings
+from core.text_cleanup import clean_section
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +237,12 @@ class RAGPipeline:
                 temperature=0.3
             )
             error = None
+            # Chatter, echoed titles and abstract labels never reach the paper.
+            cleaned = clean_section(section.key, section.heading, result.text)
+            if cleaned != result.text:
+                result = replace(result, text=cleaned)
+            if not (cleaned or '').strip():
+                result, error = None, ValueError('the model returned no usable text')
         except Exception as e:
             result, error = None, e
         return SectionOutcome(section, result, error, int((time.monotonic() - started) * 1000), sources)

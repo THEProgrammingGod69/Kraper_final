@@ -18,6 +18,8 @@ citation markers, which become \\cite{bn}.
 import re
 import unicodedata
 
+from core.figures.markers import FLOAT_LINE as _FLOAT_LINE, REF as _REF_TOKEN
+
 # ---------------------------------------------------------------------------
 # Escaping
 # ---------------------------------------------------------------------------
@@ -299,12 +301,24 @@ def _table(rows, protected, citable):
 
 
 def body_to_latex(text, *, heading, section_id=None, figures=None, citable=frozenset(),
-                  subsection='subsection', subsubsection='subsubsection', stats=None):
-    """Convert one section's model text to LaTeX body (no \\section line)."""
+                  subsection='subsection', subsubsection='subsubsection', stats=None, floats=None):
+    """
+    Convert one section's model text to LaTeX body (no \\section line).
+    `floats` (core/formatting/floats.FloatContext) sets Model III's figures and
+    tables; without it their markers and references are dropped.
+    """
     stats = stats if stats is not None else {'math_kept': 0, 'math_escaped': 0}
     protected = _Protected()
     text = strip_boilerplate((text or '').replace('\x00', ''), heading)
+    if floats is not None:
+        text = floats.prepare(text)
     text = _protect_math(text, protected, stats)
+    if floats is not None:
+        text = _REF_TOKEN.sub(lambda m: protected.put(floats.ref(m.group(1), m.string[:m.start()])), text)
+        text = _FLOAT_LINE.sub(lambda m: (protected.put(env) if (env := floats.environment(m.group(2))) else ''), text)
+    else:
+        text = _FLOAT_LINE.sub('', text)
+        text = _REF_TOKEN.sub('', text)
     if figures is not None:
         text = FIGURE_MARKER.sub(lambda m: ' ' + figures.render(m.group(1).strip(), section_id, protected) + ' ', text)
     else:
@@ -386,6 +400,12 @@ def body_to_latex(text, *, heading, section_id=None, figures=None, citable=froze
         para.append(line.strip())
     flush()
     return protected.restore('\n\n'.join(b for b in out if b))
+
+
+def inline_text(text, citable=frozenset()):
+    """inline() for a standalone string (captions, table cells)."""
+    protected = _Protected()
+    return protected.restore(inline(text, protected, citable))
 
 
 def plain_list(text, heading):

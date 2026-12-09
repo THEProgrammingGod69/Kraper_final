@@ -119,6 +119,7 @@ FINGERPRINT_FILE = 'fingerprints.npz'
 _CITATION = re.compile(r'\[(\d{1,3}(?:\s*[,–—-]\s*\d{1,3})*)\]')
 _MATH = re.compile(r'\$\$.+?\$\$|\$[^$\n]+\$|\\\[.+?\\\]|\\\(.+?\\\)', re.S)
 _WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+_FLOAT_TOKEN = re.compile(r'\[\[[^\[\]\n]{1,80}\]\]')   # [[FIGURE fig1]], [[ref:tab1]]
 _QUOTED = re.compile(r'"[^"\n]{12,}"|“[^”\n]{12,}”')
 
 
@@ -133,7 +134,7 @@ def _mask(text, pattern):
 
 def tokenize(text):
     """[(word_lower, start, end)] over the text, ignoring citation markers and math."""
-    masked = _mask(_mask(text or '', _CITATION), _MATH)
+    masked = _mask(_mask(_mask(text or '', _FLOAT_TOKEN), _CITATION), _MATH)
     return [(m.group(0).lower(), m.start(), m.end()) for m in _WORD.finditer(masked)]
 
 

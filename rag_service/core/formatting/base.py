@@ -20,6 +20,7 @@ class PaperBundle:
     sections: list         # paper_sections rows, display order
     references: list       # paper_references rows, position order
     assets: list           # paper_assets rows
+    figures: list = field(default_factory=list)   # Model III items (generation_metadata.figures.items)
 
     def section(self, key):
         return next((s for s in self.sections if s['section_key'] == key and (s.get('content') or '').strip()), None)

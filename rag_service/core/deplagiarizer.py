@@ -58,7 +58,8 @@ MIN_TARGET_WORDS = 6
 _NUMBER = re.compile(r'(?<![\w.])\d+(?:[.,]\d+)*%?')
 _CITE = re.compile(r'\[\d{1,3}(?:\s*[,–—-]\s*\d{1,3})*\]')
 _MATH = re.compile(r'\$\$.+?\$\$|\$[^$\n]+\$')
-_PLACEHOLDER = re.compile(r'\[IMAGE SUGGESTION|^\s*[-*#|]|^\s*\*\*\[', re.I)
+_PLACEHOLDER = re.compile(r'\[IMAGE SUGGESTION|\[\[(?:FIGURE|TABLE)\b|^\s*[-*#|]|^\s*\*\*\[', re.I)
+_REF = re.compile(r'\[\[ref:[A-Za-z0-9_-]{1,32}\]\]')
 
 SYSTEM_PROMPT = """You are Model II of an academic writing pipeline: an originality editor.
 A passage from a research paper is too close to a published source. Rewrite it so it is
@@ -67,6 +68,8 @@ genuinely original wording while saying exactly the same thing.
 Rules:
 1. Keep the meaning, every claim, and the level of certainty. Add nothing, drop nothing.
 2. Keep every citation marker like [3] exactly as written, attached to the claim it supports.
+   Keep every figure/table reference token like [[ref:fig1]] exactly as written; it stands for
+   "Fig. 1" or "Table I" and must stay a grammatical noun in the sentence.
 3. Keep every number, unit, symbol, inline math ($...$), dataset, model and method name unchanged.
 4. Change the sentence structure, not just individual words: reorder clauses, switch between
    active and passive voice, merge or split sentences, use different verbs and connectives.
@@ -219,10 +222,13 @@ class Deplagiarizer:
     def _prompt(self, t, stricter=None):
         keep = []
         cites = _CITE.findall(t.text)
-        nums = _NUMBER.findall(_CITE.sub(' ', t.text))
+        refs = _REF.findall(t.text)
+        nums = _NUMBER.findall(_CITE.sub(' ', _REF.sub(' ', t.text)))
         maths = _MATH.findall(t.text)
         if cites:
             keep.append('citation markers ' + ' '.join(dict.fromkeys(cites)))
+        if refs:
+            keep.append('figure/table reference tokens ' + ' '.join(dict.fromkeys(refs)))
         if nums:
             keep.append('numbers ' + ', '.join(dict.fromkeys(nums)))
         if maths:
@@ -260,7 +266,8 @@ Return JSON only: {{"rewrites": ["...", "...", "..."]}}"""
         if not candidates:
             return []
         orig_cites = sorted(_CITE.findall(t.text))
-        orig_nums = set(_NUMBER.findall(_CITE.sub(' ', t.text)))
+        orig_refs = sorted(_REF.findall(t.text))
+        orig_nums = set(_NUMBER.findall(_CITE.sub(' ', _REF.sub(' ', t.text))))
         orig_math = set(_MATH.findall(t.text))
         orig_words = _words(t.text)
         src_words = _words(t.source_text)
@@ -277,7 +284,9 @@ Return JSON only: {{"rewrites": ["...", "...", "..."]}}"""
                 problems.append('barely changed from the original')
             if sorted(_CITE.findall(cand)) != orig_cites:
                 problems.append('citation markers changed')
-            missing = orig_nums - set(_NUMBER.findall(_CITE.sub(' ', cand)))
+            if sorted(_REF.findall(cand)) != orig_refs or '[[' in _REF.sub('', cand):
+                problems.append('figure/table reference tokens changed')
+            missing = orig_nums - set(_NUMBER.findall(_CITE.sub(' ', _REF.sub(' ', cand))))
             if missing:
                 problems.append('numbers dropped: ' + ', '.join(sorted(missing)))
             if orig_math - set(_MATH.findall(cand)):

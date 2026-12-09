@@ -53,7 +53,8 @@ class LLMResult:
 class CloudLLMClient:
     """
     Abstraction layer for one OpenAI-compatible LLM endpoint. Model I (the
-    generator) and Model II (the de-plagiarizer's rewriter) are two instances.
+    generator), Model II (the de-plagiarizer's rewriter) and Model III (the
+    figure and table designer) are three instances.
     """
 
     def __init__(self, provider=None, model_name=None, api_key=None, base_url=None, role='generator'):
@@ -154,6 +155,7 @@ class CloudLLMClient:
 
 _llm_client_instance = None
 _rewriter_instance = None
+_figure_instance = None
 
 
 def get_llm_client():
@@ -185,3 +187,19 @@ def get_rewriter_client():
                 base_url=settings.deplag_base_url, role='rewriter',
             )
     return _rewriter_instance
+
+
+def get_figure_client():
+    """Model III: the figure and table designer (singleton)."""
+    global _figure_instance
+    if _figure_instance is None:
+        provider = settings.figure_provider
+        if provider == 'mock':
+            from core.mock_llm import MockLLMClient
+            _figure_instance = MockLLMClient(role='figures')
+        else:
+            _figure_instance = CloudLLMClient(
+                provider=provider, model_name=settings.figure_model, api_key=settings.figure_api_key,
+                base_url=settings.figure_base_url, role='figures',
+            )
+    return _figure_instance

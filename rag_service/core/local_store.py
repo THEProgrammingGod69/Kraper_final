@@ -114,12 +114,13 @@ def create_paper(user_id, questionnaire) -> str:
             raise PaperLimitError(f'Guest accounts can keep up to {MAX_PAPERS_PER_USER} papers. Delete one first.')
         paper_id = str(uuid.uuid4())
         topic = _clean(questionnaire.get('research_topic'))
+        mode = str(questionnaire.get('formatting_mode') or '').upper()
         now = _now()
         _write(_paper_path(user_id, paper_id), {
             'paper': {
                 'id': paper_id, 'user_id': str(user_id), 'title': topic or 'Untitled Paper',
                 'domain': _clean(questionnaire.get('domain')), 'research_topic': topic,
-                'formatting_mode': 'IEEE', 'status': 'draft', 'created_at': now, 'updated_at': now,
+                'formatting_mode': mode if mode in ('IEEE', 'SPRINGER') else 'IEEE', 'status': 'draft', 'created_at': now, 'updated_at': now,
                 'last_generated_at': None, 'generation_metadata': {},
             },
             'questionnaire': {k: v for k, v in questionnaire.items() if k != 'expanded'},
@@ -258,6 +259,13 @@ def mark_paper_status(user_id, paper_id, status):
         doc['paper']['status'] = status
         if status == 'generated':
             doc['paper']['last_generated_at'] = _now()
+
+
+def set_formatting_mode(user_id, paper_id, mode):
+    if mode not in ('IEEE', 'SPRINGER', 'ACM', 'ELSEVIER'):
+        raise ValueError(f'invalid formatting mode {mode!r}')
+    with _Edit(user_id, paper_id) as doc:
+        doc['paper']['formatting_mode'] = mode
 
 
 def set_generation_metadata(user_id, paper_id, metadata):

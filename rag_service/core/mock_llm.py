@@ -12,6 +12,9 @@ three prompt shapes the service sends:
                                 something real to find and Model II to fix
   * rewrite (Model II)       -> {"rewrites": [...]} produced by a rule-based
                                 paraphraser (synonyms + clause reordering)
+  * figure plan (Model III)  -> flowcharts from the workflow / architecture
+                                answers and tables from the numbers the
+                                researcher gave, as the planner's JSON
 
 Nothing here is used when a real provider is configured.
 """
@@ -134,6 +137,8 @@ class MockLLMClient:
         time.sleep(0.15)  # feel like a network call in the UI
         if 'PASSAGE TO REWRITE' in user_prompt:
             text = self._rewrite(user_prompt)
+        elif user_prompt.startswith('FIGURE AND TABLE PLAN'):
+            text = self._figure_plan(user_prompt)
         elif "RESEARCHER'S ANSWERS" in user_prompt:
             text = self._expand(user_prompt)
         elif 'You are writing the **' in user_prompt:
@@ -185,8 +190,12 @@ class MockLLMClient:
         cite = f' [{allowed[0]}]' if allowed else ''
 
         if section == 'Keywords':
-            return ', '.join(dict.fromkeys(w for w in re.findall(r'[A-Za-z][A-Za-z-]{3,}', f'{topic} {domain}')
-                                           if w.lower() not in ('with', 'using', 'from', 'that', 'this'))) or topic
+            # Phrases, not single words: split the topic at function words.
+            stop = r'\b(?:with|using|on|for|of|in|via|from|by|and|to|based|towards?|a|an|the)\b'
+            chunks = [c.strip(' ,.;:') for c in re.split(stop, topic, flags=re.I)]
+            chunks = [c for c in chunks if len(c) > 2 and not c.lower().startswith('the proposed')]
+            phrases = [c if re.search(r'[A-Z]{2}', c) else c.lower() for c in chunks] + [domain]
+            return ', '.join(dict.fromkeys(p for p in phrases if p and p != 'the target domain')) or topic
 
         paragraphs = {
             'Abstract': [
@@ -229,6 +238,79 @@ class MockLLMClient:
         ]
         text = ' '.join(p.strip() for p in body if p and p.strip())
         return re.sub(r'\s+', ' ', text).strip()
+
+    # ---------------------------------------------------------- figure plan
+
+    def _figure_plan(self, prompt):
+        f = _fields(prompt)
+        v = lambda k: f.get(k) if f.get(k) and f.get(k) != 'not given' else ''
+
+        def steps(text):
+            parts = [p.strip(' .;') for p in re.split(r'\s*(?:->|\u2192|=>)\s*', text) if p.strip(' .;')]
+            if len(parts) < 3:
+                parts = [s.rstrip('.') for s in _sentences(text)]
+            if len(parts) < 3:
+                parts = [p.strip() for p in re.split(r',\s*|;\s*', text) if len(p.split()) >= 2]
+            return [' '.join(p.split()[:5]) for p in parts][:10]          # planner.MAX_NODES
+
+        def chart(section, caption, labels, ends=True):
+            nodes = []
+            for i, label in enumerate(labels):
+                shape = 'terminal' if ends and i in (0, len(labels) - 1) else 'process'
+                if re.search(r'\b(dataset|data|corpus|records)\b', label, re.I) and i == 0:
+                    shape = 'data'
+                if re.search(r'\b(model|network|classifier|cnn|lstm|transformer)\b', label, re.I) and 0 < i < len(labels) - 1:
+                    shape = 'model'
+                nodes.append({'id': f'n{i + 1}', 'label': label[:1].upper() + label[1:], 'detail': '', 'shape': shape})
+            return {'section': section, 'caption': caption, 'nodes': nodes,
+                    'edges': [{'from': f'n{i + 1}', 'to': f'n{i + 2}', 'label': ''} for i in range(len(nodes) - 1)]}
+
+        figures = []
+        flow = steps(v('workflow steps') or v('approach'))
+        if len(flow) >= 3:
+            figures.append(chart('methodology', 'Workflow of the proposed approach', flow))
+        arch = steps(v('architecture'))
+        if len(arch) >= 3 and set(a.lower() for a in arch) != set(a.lower() for a in flow):
+            figures.append(chart('system_architecture', 'Architecture of the proposed system', arch, ends=False))
+        figures.append({
+            'section': 'experimental_setup', 'caption': 'Training and evaluation procedure',
+            'nodes': [
+                {'id': 'a', 'label': 'Dataset split', 'detail': 'train, validation and test', 'shape': 'data'},
+                {'id': 'b', 'label': 'Model training', 'detail': '', 'shape': 'process'},
+                {'id': 'c', 'label': 'Validation check', 'detail': '', 'shape': 'decision'},
+                {'id': 'd', 'label': 'Tune hyperparameters', 'detail': '', 'shape': 'process'},
+                {'id': 'e', 'label': 'Test-set evaluation', 'detail': '', 'shape': 'terminal'},
+            ],
+            'edges': [{'from': 'a', 'to': 'b'}, {'from': 'b', 'to': 'c'},
+                      {'from': 'c', 'to': 'd', 'label': 'No'}, {'from': 'd', 'to': 'b'},
+                      {'from': 'c', 'to': 'e', 'label': 'Yes'}],
+        })
+
+        tables = []
+        results = ' '.join(filter(None, [v('quantitative results'), v('key results'), v('comparison')]))
+        # The proposed method's figures: the first value given for each known metric.
+        pairs = re.findall(r'\b(top-\d accuracy|accuracy|precision|recall|f1[- ]score|f1|auc|bleu|mae|rmse|'
+                           r'mse|latency|throughput|error rate)\s+(?:of|=|:|at|is|was)?\s*'
+                           r'(\d+(?:\.\d+)?\s?%?)', results, re.I)
+        rows, seen = [], set()
+        for name, value in pairs:
+            key = name.lower().replace(' ', '-')
+            if key not in seen:
+                seen.add(key)
+                label = {'f1': 'F1-score', 'f1-score': 'F1-score', 'auc': 'AUC', 'mae': 'MAE', 'rmse': 'RMSE',
+                         'mse': 'MSE', 'bleu': 'BLEU'}.get(key, name[:1].upper() + name[1:].lower())
+                rows.append([label, value.replace(' ', '')])
+        if len(rows) >= 2:
+            tables.append({'section': 'results_and_discussion', 'caption': 'Performance of the proposed method',
+                           'columns': ['Metric', 'Value'], 'rows': rows[:6]})
+        related = [p.strip(' .') for p in re.split(r',\s*|;\s*|\band\b', v('baselines') or v('related approaches'))
+                   if len(p.strip().split()) >= 1 and len(p.strip()) > 2]
+        if len(related) >= 2:
+            tables.append({'section': 'related_work', 'caption': 'Comparison of the proposed approach with existing methods',
+                           'columns': ['Approach', 'Category', 'Handles the stated problem'],
+                           'rows': [[r[:40], 'Baseline', 'Partially'] for r in related[:4]] +
+                                   [['Proposed method', 'This work', 'Yes']]})
+        return json.dumps({'figures': figures, 'tables': tables})
 
     # -------------------------------------------------------------- rewrite
 

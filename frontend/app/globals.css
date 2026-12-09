@@ -176,6 +176,7 @@ body {
   .paper-prose strong { font-weight: 600; }
   .paper-prose .cite { color: #5f5490; font-variant-numeric: tabular-nums; }
 
+
   .mark-copy {
     background: linear-gradient(transparent 62%, rgba(242, 121, 123, 0.38) 62%);
     text-decoration: underline wavy rgba(214, 70, 74, 0.7);
@@ -190,6 +191,27 @@ body {
     cursor: help;
   }
 }
+
+/* Model III floats. Unlayered on purpose: the global * { border-color } rule above is unlayered too,
+   and would otherwise win over any @layer rule. Figure captions below, table captions above. */
+.paper-prose .float-ref { color: #5f5490; text-decoration: none; white-space: nowrap; }
+.paper-prose .float-ref:hover { text-decoration: underline; }
+.paper-prose .float-ref-missing { color: #c2474a; }
+.paper-prose .float-missing { font-family: var(--font-sans); font-size: 12px; color: #c2474a; text-align: center; }
+.paper-prose .float-figure, .paper-prose .float-table { margin: 1.6em auto; max-width: 100%; scroll-margin-top: 8rem; }
+.paper-prose .float-svg { display: flex; justify-content: center; }
+.paper-prose .float-svg svg { width: 100%; max-width: 440px; height: auto; }
+.paper-prose figcaption { font-size: 13px; line-height: 1.45; text-align: center; color: #2c2740; }
+.paper-prose .float-figure figcaption { margin-top: 0.7em; }
+.paper-prose .float-table figcaption { margin-bottom: 0.6em; }
+.paper-prose .float-tag { display: block; font-variant: small-caps; letter-spacing: 0.06em; }
+.paper-prose .float-table table { margin: 0 auto; border-collapse: collapse; font-size: 13px; line-height: 1.35; }
+.paper-prose .float-table th, .paper-prose .float-table td { padding: 0.32em 0.8em; }
+.paper-prose .float-table th { font-weight: 600; }
+/* IEEE: full grid. LNCS: booktabs rules (top, under the header, bottom). */
+.paper-prose .float-ieee th, .paper-prose .float-ieee td { border: 0.5px solid #2c2740; }
+.paper-prose .float-lncs table { border-top: 1.2px solid #2c2740; border-bottom: 1.2px solid #2c2740; }
+.paper-prose .float-lncs thead th { border-bottom: 0.6px solid #2c2740; }
 
 @media print {
   body * { visibility: hidden !important; }

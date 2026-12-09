@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, X, Loader2, ArrowRight, Circle } from 'lucide-react';
+import { Check, X, Loader2, ArrowRight, Circle, Workflow, Table2 } from 'lucide-react';
 import { SECTIONS } from '@/lib/sections';
 import Button from '@/components/ui/Button';
 import type { Change, ModelRef, Originality } from '@/lib/types';
@@ -18,6 +18,10 @@ export type RunState = {
   words: Record<string, number>;
   model1: 'running' | 'done' | 'failed';
   model2: 'waiting' | 'running' | 'done' | 'failed' | 'skipped';
+  /** Model III: figures and tables, in parallel with Model I. */
+  model3: 'waiting' | 'running' | 'done' | 'failed' | 'skipped';
+  floats: { id: string; kind: 'figure' | 'table'; caption: string; section_key: string }[];
+  placed: number;
   m2phase: string;
   round: number;
   targets: number;
@@ -34,7 +38,7 @@ export type RunState = {
 export const initialRun = (): RunState => ({
   started: Date.now(), paperId: null, generator: null,
   sections: Object.fromEntries(SECTIONS.map((s) => [s.key, 'queued'])) as Record<string, SectionState>,
-  words: {}, model1: 'running', model2: 'waiting', m2phase: '', round: 0, targets: 0, rewritten: 0, processed: 0,
+  words: {}, model1: 'running', model2: 'waiting', model3: 'waiting', floats: [], placed: 0, m2phase: '', round: 0, targets: 0, rewritten: 0, processed: 0,
   flaggedBefore: null, flaggedNow: null, originality: null, log: [], done: false, error: null,
 });
 
@@ -63,8 +67,28 @@ export function applyEvent(s: RunState, event: string, d: any): RunState {
           d.status === 'generated' ? undefined : 'copy'),
       };
     }
+    case 'figures': {
+      const floats = (d.items ?? []).map((it: any) => ({ id: it.id, kind: it.kind, caption: it.caption, section_key: it.section_key }));
+      const placed = (d.placement?.placed ?? []).length || floats.length;
+      return { ...s, floats, placed };
+    }
     case 'stage':
       if (d.stage === 'model1') return { ...s, model1: d.status === 'done' ? 'done' : s.model1 };
+      if (d.stage === 'figures') {
+        if (d.status === 'running') return { ...s, model3: 'running', log: log('model III', 'designing figures and tables in parallel') };
+        if (d.status === 'skipped') return { ...s, model3: 'skipped' };
+        if (d.status === 'failed') return { ...s, model3: 'failed', log: log('model III', `no figures: ${d.error ?? 'the plan failed'}`, 'para') };
+        if (d.status === 'done') {
+          const f = d.figures ?? 0, t = d.tables ?? 0;
+          return {
+            ...s, model3: 'done',
+            log: log('model III', f + t
+              ? `placed ${f} figure${f === 1 ? '' : 's'} and ${t} table${t === 1 ? '' : 's'} in the text`
+              : 'nothing worth a figure or table', f + t ? 'orig' : 'muted'),
+          };
+        }
+        return s;
+      }
       if (d.status === 'running') return { ...s, model2: 'running', m2phase: 'detecting', log: log('model II', d.mode === 'check' ? 'checking originality (rewrite off)' : 'taking over: detect, rewrite, verify') };
       if (d.status === 'done') return { ...s, model2: 'done', originality: d.originality, flaggedNow: d.originality?.flagged ?? s.flaggedNow, log: log('model II', `done · ${d.originality?.rewritten ?? 0} sentences rewritten`, 'orig') };
       if (d.status === 'failed') return { ...s, model2: 'failed', log: log('model II', `failed: ${d.error}`, 'copy') };
@@ -152,6 +176,33 @@ export default function RunConsole({ run, topic, onOpen, rewriter }: { run: RunS
               </li>
             ))}
           </ul>
+        </div>
+
+        {/* Model III */}
+        <div className={`surface rounded-2xl p-6 transition-opacity duration-500 ${run.model3 === 'waiting' || run.model3 === 'skipped' ? 'opacity-55' : ''}`}>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="label-mono">Model III · figures &amp; tables</p>
+              <p className="mt-1 font-mono text-[11px] text-lavender/40">runs alongside Model I · placed by relevance</p>
+            </div>
+            <span className="flex items-center gap-2 text-[12.5px]">
+              {run.model3 === 'running' && <><Loader2 className="h-3.5 w-3.5 animate-spin text-lavender" /><span className="text-lavender/70">designing</span></>}
+              {run.model3 === 'done' && <><Check className="h-3.5 w-3.5 text-orig" /><span className="text-white">{run.floats.length} placed</span></>}
+              {run.model3 === 'failed' && <><X className="h-3.5 w-3.5 text-para" /><span className="text-para">none</span></>}
+              {run.model3 === 'skipped' && <span className="text-lavender/45">off</span>}
+            </span>
+          </div>
+          {run.floats.length > 0 && (
+            <ul className="mt-4 space-y-1.5">
+              {run.floats.map((f) => (
+                <li key={f.id} className="flex items-center gap-2.5 text-[12.5px]">
+                  {f.kind === 'table' ? <Table2 className="h-3.5 w-3.5 shrink-0 text-lavender/60" /> : <Workflow className="h-3.5 w-3.5 shrink-0 text-lavender/60" />}
+                  <span className="truncate text-lavender-soft/85">{f.caption}</span>
+                  <span className="ml-auto shrink-0 font-mono text-[10.5px] text-lavender/35">{SECTIONS.find((x) => x.key === f.section_key)?.heading ?? f.section_key}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         {/* Model II */}

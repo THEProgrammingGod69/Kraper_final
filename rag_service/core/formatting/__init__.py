@@ -4,20 +4,23 @@ Server-side paper formatting: the single source of truth for LaTeX output.
     template = get_template(paper['formatting_mode'])
     rendered = template.render(bundle)
 
-Only IEEE is implemented. The other formatting_mode values are real enum
-members but raise UnsupportedFormat rather than returning look-alike output.
+IEEE (IEEEtran) and Springer LNCS (llncs) are implemented. ACM and ELSEVIER
+are real enum members but raise UnsupportedFormat rather than returning
+look-alike output.
 To add one: write core/formatting/<name>.py with a Template subclass and
 register it in TEMPLATES.
 """
 
 from .base import PaperBundle, RenderedPaper, Template
 from .ieee import IEEETemplate
+from .springer import SpringerTemplate
 
 # Mirrors public.formatting_mode.
 FORMATTING_MODES = ('IEEE', 'SPRINGER', 'ACM', 'ELSEVIER')
 
 TEMPLATES = {
     IEEETemplate.mode: IEEETemplate,
+    SpringerTemplate.mode: SpringerTemplate,
 }
 
 

@@ -24,6 +24,10 @@ fastembed==0.8.1
 pypdf==6.19.0
 pdfplumber==0.11.10
 
+# Print-ready IEEE / Springer PDFs (core/typeset) and hyphenation
+reportlab==4.4.4
+pyphen==0.17.2
+
 # LLM Client (OpenAI-compatible API, used for FastRouter)
 openai==3.19.0
 httpx==0.28.1
