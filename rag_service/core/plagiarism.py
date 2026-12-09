@@ -26,7 +26,9 @@ cross-encoder), both on CPU through ONNX.
 3. Paraphrase.
    Each sentence not already covered by a verbatim span is embedded; FAISS
    finds the nearest chunks; the sentence is compared with every sentence of
-   those chunks (cosine). It is a paraphrase when EITHER
+   those chunks (cosine). Chunk sentences are embedded once, ahead of time,
+   into sentence_vectors.npz next to the FAISS index (SentenceVectors), so a
+   check only embeds the paper's own sentences. It is a paraphrase when EITHER
      a) the cosine reaches PARAPHRASE_THRESHOLD and enough of its content
         words occur in that source sentence (PARAPHRASE_MIN_LEXICAL), or
      b) a paraphrase cross-encoder (settings.PLAGIARISM_CROSS_ENCODER), which
@@ -49,6 +51,7 @@ CLI (from rag_service/):
     python core/plagiarism.py build-index [--force]
                                                build the sentence index (core/corpus_index.py)
     python core/plagiarism.py build            rebuild fingerprints.npz
+    python core/plagiarism.py build-vectors    rebuild sentence_vectors.npz (a few minutes)
     python core/plagiarism.py download         fetch the cross-encoder (render.yaml build step)
     python core/plagiarism.py check FILE.txt   check a text file against the corpus
     python core/plagiarism.py calibrate        score the labelled set, print the threshold grid
@@ -64,6 +67,7 @@ import re
 import sys
 import threading
 import time
+import zlib
 from collections import Counter, OrderedDict, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -114,6 +118,8 @@ SKIP_SECTIONS = {'references': 'reference list', 'keywords': 'keyword list'}
 FLAGGED_VERDICTS = ('uncited_copy', 'needs_quotes', 'uncited_paraphrase')
 
 FINGERPRINT_FILE = 'fingerprints.npz'
+SENTENCE_VECTOR_FILE = 'sentence_vectors.npz'
+SECTION_CACHE_SIZE = 96         # analysed sections kept (about 8 papers)
 
 # [3]  [1, 4]  [2-5]: same shapes as core/citations.py
 _CITATION = re.compile(r'\[(\d{1,3}(?:\s*[,–—-]\s*\d{1,3})*)\]')
@@ -333,6 +339,113 @@ def save_fingerprints(vectorstore, index_dir):
 
 
 # =============================================================================
+# Precomputed source-sentence vectors
+# =============================================================================
+
+def _embedding_model_name():
+    from config.settings import settings
+    return settings.EMBEDDING_MODEL
+
+
+class SentenceVectors:
+    """
+    MiniLM vectors of every chunk's source_units(), embedded once and saved
+    next to the FAISS index as sentence_vectors.npz.
+
+    The paraphrase step compares each paper sentence with every unit of its
+    nearest chunks: about 5k units for one paper. Embedding them on the fly
+    was ~95% of a check on a fresh process (98 s of 98 s on a 20-core laptop,
+    far more on a small host), and it ran again for every new chunk a
+    rewrite came near. Looking them up instead gives the same vectors.
+
+    Stored as int8 with one scale per row, a quarter of float32; the cosine
+    error is below 0.001, far inside every threshold's margin. Each chunk
+    keeps a CRC32 of its units, so a chunk whose text or unit splitting has
+    changed since the build is embedded on the fly as before instead of
+    getting stale vectors.
+    """
+
+    VERSION = 1
+
+    def __init__(self, codes, scales, offsets, checksums):
+        self.codes = codes            # int8 [units, dim]
+        self.scales = scales          # float32 [units]
+        self.offsets = offsets        # int64 [chunks + 1]: chunk i owns rows offsets[i]:offsets[i+1]
+        self.checksums = checksums    # uint32 [chunks]
+
+    @staticmethod
+    def checksum(units):
+        return zlib.crc32('\x1e'.join(units).encode('utf-8'))
+
+    @classmethod
+    def build(cls, texts, embeddings, batch=64):
+        started = time.monotonic()
+        units = [source_units(clean_source(t)) for t in texts]
+        flat = [u for chunk in units for u in chunk]
+        offsets = np.zeros(len(units) + 1, dtype=np.int64)
+        offsets[1:] = np.cumsum([len(chunk) for chunk in units])
+        # Similar lengths per batch: less padding, about twice as fast.
+        order = sorted(range(len(flat)), key=lambda i: len(flat[i]))
+        vectors = None
+        for start in range(0, len(order), batch):
+            rows = order[start:start + batch]
+            vecs = _unit(embeddings.embed_documents([flat[i] for i in rows]))
+            if vectors is None:
+                vectors = np.zeros((len(flat), vecs.shape[1]), dtype=np.float32)
+            vectors[rows] = vecs
+            if start // batch % 100 == 0:
+                logger.info("Embedded %d / %d source units", start + len(rows), len(flat))
+        if vectors is None:
+            vectors = np.zeros((0, 1), dtype=np.float32)
+        scales = np.abs(vectors).max(axis=1) / 127.0 if len(vectors) else np.zeros(0, np.float32)
+        scales[scales == 0] = 1.0
+        codes = np.clip(np.rint(vectors / scales[:, None]), -127, 127).astype(np.int8)
+        checksums = np.array([cls.checksum(chunk) for chunk in units], dtype=np.uint32)
+        logger.info("Embedded %d source units of %d chunks in %.0fs",
+                    len(flat), len(texts), time.monotonic() - started)
+        return cls(codes, scales.astype(np.float32), offsets, checksums)
+
+    def save(self, path, model):
+        np.savez_compressed(path, codes=self.codes, scales=self.scales, offsets=self.offsets,
+                            checksums=self.checksums,
+                            meta=np.array(json.dumps({'model': model, 'chunk_count': len(self.checksums),
+                                                      'units': int(len(self.codes)), 'version': self.VERSION})))
+
+    @classmethod
+    def load(cls, path, expected_chunks, model):
+        """The saved vectors, or None if missing or built for another corpus or model."""
+        if not Path(path).exists():
+            return None
+        data = np.load(path)
+        meta = json.loads(str(data['meta']))
+        if (meta.get('version') != cls.VERSION or meta.get('model') != model
+                or meta.get('chunk_count') != expected_chunks):
+            logger.warning("%s is stale (%s); source sentences will be embedded on the fly", Path(path).name, meta)
+            return None
+        return cls(data['codes'], data['scales'], data['offsets'], data['checksums'])
+
+    def get(self, chunk_id, units):
+        """Unit vectors for a chunk's units, or None if they were built from other text."""
+        if not 0 <= chunk_id < len(self.checksums):
+            return None
+        lo, hi = int(self.offsets[chunk_id]), int(self.offsets[chunk_id + 1])
+        if hi - lo != len(units) or int(self.checksums[chunk_id]) != self.checksum(units):
+            return None
+        return _unit(self.codes[lo:hi].astype(np.float32) * self.scales[lo:hi, None])
+
+
+def save_sentence_vectors(vectorstore, index_dir, embeddings=None):
+    """Build and save sentence_vectors.npz for a FAISS store (called by core/ingest.py)."""
+    if embeddings is None:
+        from core.embeddings import get_embeddings
+        embeddings = get_embeddings()
+    docs = chunk_texts(vectorstore)
+    sv = SentenceVectors.build([d.page_content for d in docs], embeddings)
+    sv.save(Path(index_dir) / SENTENCE_VECTOR_FILE, _embedding_model_name())
+    return sv
+
+
+# =============================================================================
 # Paraphrase cross-encoder
 # =============================================================================
 
@@ -457,8 +570,16 @@ class PlagiarismChecker:
                     self.fingerprints.save(path)
                 except OSError as e:
                     logger.warning("Could not save %s: %s (kept in memory)", path, e)
+        self.sentence_vectors = None
+        if vectorstore:
+            path = Path(index_dir) / SENTENCE_VECTOR_FILE
+            self.sentence_vectors = SentenceVectors.load(path, len(self.docs), _embedding_model_name())
+            if self.sentence_vectors is None:
+                logger.warning("No usable %s: source sentences are embedded on the fly, which makes the first "
+                               "checks slow. Build it with: python core/plagiarism.py build-vectors", path.name)
         self._chunk_sources = {}
         self._sentence_cache = OrderedDict()
+        self._section_cache = OrderedDict()
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------- sources
@@ -481,7 +602,11 @@ class PlagiarismChecker:
                 self._sentence_cache.move_to_end(cache_key)
                 return hit
         sentences = source_units(source.text)
-        vectors = _unit(self.embeddings.embed_documents(sentences)) if sentences else np.zeros((0, 1), np.float32)
+        vectors = None
+        if self.sentence_vectors is not None and cache_key.startswith('chunk:'):
+            vectors = self.sentence_vectors.get(int(cache_key[6:]), sentences)
+        if vectors is None:
+            vectors = _unit(self.embeddings.embed_documents(sentences)) if sentences else np.zeros((0, 1), np.float32)
         with self._lock:
             self._sentence_cache[cache_key] = (sentences, vectors)
             while len(self._sentence_cache) > 4000:
@@ -613,6 +738,34 @@ class PlagiarismChecker:
             out.append(best)
         return out
 
+    def _analyse(self, key, heading, content, extra_sources):
+        """
+        (section, verbatim matches, paraphrase matches, shingle overlap) of one
+        section. These depend only on the text and the sources compared, and
+        the check is deterministic, so they are cached: the re-check after
+        Model II rewrites a few sentences only analyses the sections that
+        changed. Verdicts (which depend on the reference list) are not cached.
+        """
+        cache_key = (key, heading, content or '',
+                     tuple((src.source_id, hashlib.blake2b(src.text.encode('utf-8'), digest_size=8).hexdigest())
+                           for src in extra_sources))
+        with self._lock:
+            hit = self._section_cache.get(cache_key)
+            if hit is not None:
+                self._section_cache.move_to_end(cache_key)
+                return hit
+        section = _Section(key, heading, content)
+        verbatim, paraphrase, overlap = [], [], {}
+        if section.words:
+            verbatim, covered, overlap = self._verbatim(section, extra_sources)
+            paraphrase = self._paraphrase(section, covered, extra_sources)
+        result = (section, verbatim, paraphrase, overlap)
+        with self._lock:
+            self._section_cache[cache_key] = result
+            while len(self._section_cache) > SECTION_CACHE_SIZE:
+                self._section_cache.popitem(last=False)
+        return result
+
     # ------------------------------------------------------------- verdicts
 
     @staticmethod
@@ -680,12 +833,11 @@ class PlagiarismChecker:
                 skipped.append({'section_key': key, 'heading': s.get('heading'), 'reason': 'empty'})
                 continue
 
-            section = _Section(key, s.get('heading') or key, s.get('content'))
+            section, verbatim, paraphrase, overlap = self._analyse(key, s.get('heading') or key,
+                                                                   s.get('content'), extra)
             if not section.words:
                 skipped.append({'section_key': key, 'heading': section.heading, 'reason': 'no text'})
                 continue
-            verbatim, covered, overlap = self._verbatim(section, extra)
-            paraphrase = self._paraphrase(section, covered, extra)
 
             words = len(section.words)
             per = Counter()
@@ -968,6 +1120,12 @@ if __name__ == '__main__':
         store, _, index_dir = _load_store()
         fp = save_fingerprints(store, index_dir)
         print(f'{len(fp.hashes)} fingerprints for {fp.chunk_count} chunks -> {Path(index_dir) / FINGERPRINT_FILE}')
+    elif command == 'build-vectors':
+        store, embeddings, index_dir = _load_store()
+        sv = save_sentence_vectors(store, index_dir, embeddings)
+        out = Path(index_dir) / SENTENCE_VECTOR_FILE
+        print(f'{len(sv.codes)} source units of {len(sv.checksums)} chunks -> {out} '
+              f'({out.stat().st_size / 1e6:.1f} MB)')
     elif command == 'check' and len(sys.argv) > 2:
         store, embeddings, index_dir = _load_store()
         text = Path(sys.argv[2]).read_text(encoding='utf-8')
@@ -983,4 +1141,4 @@ if __name__ == '__main__':
                 print(f"    text:   {section['content'][m['start']:m['end']][:160]}")
                 print(f"    source: {m['source_text'][:160]}")
     else:
-        print('usage: python core/plagiarism.py build-index [--force] | build | download | check FILE.txt | calibrate [FILE.jsonl] | make-dataset [N]')
+        print('usage: python core/plagiarism.py build-index [--force] | build | build-vectors | download | check FILE.txt | calibrate [FILE.jsonl] | make-dataset [N]')

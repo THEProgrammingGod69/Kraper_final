@@ -38,6 +38,22 @@ TABLE_SECTIONS = ('results_and_discussion', 'experimental_setup', 'related_work'
                   'problem_formulation', 'system_architecture')
 SHAPES = ('terminal', 'process', 'decision', 'data', 'store', 'model')
 
+# What makes a node label something a yes/no diamond can branch on.
+_QUESTION_START = frozenset('is are was were does do did has have had can could should will would if whether '
+                            'any all more enough'.split())
+_CONDITION_WORDS = frozenset('check checked converged convergence threshold reached met valid validated satisfied '
+                             'exceeds exceeded complete completed done remaining acceptable ok passed pass found '
+                             'match matched improved stop stopping criterion criteria'.split())
+
+
+def is_question(label):
+    """True for "Loss converged?", "Is data balanced", "Accuracy >= 90%", "Validation check"; not "Data Split"."""
+    text = (label or '').strip()
+    if text.endswith('?') or re.search(r'[<>=≤≥]', text):
+        return True
+    words = re.findall(r'[a-z]+', text.lower())
+    return bool(words) and (words[0] in _QUESTION_START or any(w in _CONDITION_WORDS for w in words))
+
 MAX_FIGURES = 3
 MAX_TABLES = 3
 MIN_NODES, MAX_NODES = 3, 10
@@ -87,7 +103,7 @@ Comparison: {q('comparison_analysis')}
 SECTIONS AN ITEM CAN BELONG TO: related_work, problem_formulation, methodology, system_architecture, experimental_setup, results_and_discussion
 
 DESIGN RULES:
-1. Make 2 or 3 flowcharts. Good choices: the end-to-end pipeline of the proposed method (section methodology), the system architecture and how its components connect (system_architecture), the training and evaluation procedure (experimental_setup). Each flowchart has 4 to 9 nodes joined by edges in processing order. A node label is 2 to 5 words. A node detail is optional, up to 6 words, saying what the step does. Shapes: "terminal" (the input or the final output), "process" (a processing step), "decision" (a yes/no check; label its two edges "Yes" and "No"), "data" (a dataset or document), "store" (a database or index), "model" (a trained model). Only edges leaving a decision node have a "label"; leave "label" out of every other edge, and leave "detail" out of a node that has none.
+1. Make 2 or 3 flowcharts. Good choices: the end-to-end pipeline of the proposed method (section methodology), the system architecture and how its components connect (system_architecture), the training and evaluation procedure (experimental_setup). Each flowchart has 4 to 9 nodes joined by edges in processing order. A node label is 2 to 5 words. A node detail is optional, up to 6 words, saying what the step does. Shapes: "terminal" (the input or the final output), "process" (a processing step), "decision" (a yes/no question, its label ending in "?", such as "Loss converged?"; label its two edges "Yes" and "No"), "data" (a dataset or document), "store" (a database or index), "model" (a trained model). Only edges leaving a decision node have a "label"; leave "label" out of every other edge, and leave "detail" out of a node that has none.
 2. Make 1 to 3 tables. Good choices: dataset and experimental settings (experimental_setup), results of the proposed method against the baselines (results_and_discussion), a comparison of related approaches and their limitations (related_work). A table has 2 to 5 columns and 2 to 8 rows of short cells.
 3. Copy every number exactly as it is written in the research data. Never invent a number, metric, score, dataset size or hyperparameter. If the data has no numbers for a table, make a qualitative table with words only, or leave the table out.
 4. A caption is one short descriptive phrase in sentence case, without a "Figure" or "Table" prefix and without a final period.{note}
@@ -392,8 +408,10 @@ def validate_flowchart(raw, index):
         if e['label']:
             labelled.add(e['from'])
     for n in nodes:
-        # A diamond needs two exits and branch labels; otherwise it is a fork, drawn as a step.
-        if n['shape'] == 'decision' and (outdeg.get(n['id'], 0) < 2 or n['id'] not in labelled):
+        # A diamond needs two exits, branch labels and a question to branch on ("Data Split"
+        # with Yes/No exits was a live reply); otherwise it is a fork, drawn as a step.
+        if n['shape'] == 'decision' and (outdeg.get(n['id'], 0) < 2 or n['id'] not in labelled
+                                         or not is_question(n['label'])):
             n['shape'] = 'process'
     # Branch labels only make sense on decisions.
     decisions = {n['id'] for n in nodes if n['shape'] == 'decision'}

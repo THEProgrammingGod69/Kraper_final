@@ -26,7 +26,8 @@ wheels/
 # Environment variables
 .env
 
-# FAISS index is committed (~14MB, built by rag_service/core/ingest.py).
+# FAISS index is committed (~40MB with the plagiarism checker's fingerprints and
+# sentence vectors, built by rag_service/core/ingest.py).
 # fastembed model cache: downloaded at build time, never committed.
 /rag_service/data/fastembed_cache/
 # Similarity-check sentence index: built at deploy time by

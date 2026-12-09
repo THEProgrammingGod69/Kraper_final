@@ -112,6 +112,20 @@ def flowchart_cases():
     fc = validate_flowchart(raw, 2)['flowchart']
     out.append(('a labelled yes/no check stays a decision',
                 next(n for n in fc['nodes'] if n['label'] == 'Validation check')['shape'] == 'decision'))
+    # Live reply: "Data Split" as a diamond with Yes/No exits. Not a question: drawn as a step, no labels.
+    raw = {'nodes': [{'id': 'n1', 'label': 'Data Split', 'shape': 'decision', 'detail': '70/10/20 split'},
+                     {'id': 'n2', 'label': 'Training'}, {'id': 'n3', 'label': 'Validation'},
+                     {'id': 'n4', 'label': 'Testing'}, {'id': 'n5', 'label': 'Model Evaluation'}],
+           'edges': [{'from': 'n1', 'to': 'n2', 'label': 'Yes'}, {'from': 'n1', 'to': 'n3', 'label': 'No'},
+                     {'from': 'n2', 'to': 'n3'}, {'from': 'n3', 'to': 'n4'}, {'from': 'n4', 'to': 'n5'}]}
+    fc = validate_flowchart(raw, 4)['flowchart']
+    out.append(('a diamond that asks nothing ("Data Split") is drawn as a step without Yes/No',
+                fc['nodes'][0]['shape'] == 'process' and not any(e['label'] for e in fc['edges'])))
+    from core.figures.planner import is_question
+    asks = ['Loss converged?', 'Is the data balanced', 'Accuracy >= 90%', 'Validation check', 'Stopping criterion met']
+    plain = ['Data Split', 'Training', 'Feature Extraction', 'Model Evaluation']
+    out.append(('questions and conditions are recognised, plain steps are not',
+                all(is_question(x) for x in asks) and not any(is_question(x) for x in plain)))
     # Two unjoined chains: only the larger is drawn.
     raw = {'nodes': [{'id': f'n{i}', 'label': f'Step number {i}'} for i in range(1, 7)],
            'edges': [{'from': 'n1', 'to': 'n2'}, {'from': 'n2', 'to': 'n3'}, {'from': 'n3', 'to': 'n4'},
