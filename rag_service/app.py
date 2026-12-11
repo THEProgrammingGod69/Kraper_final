@@ -13,6 +13,7 @@ Exposes endpoints for:
 Called directly by the Next.js frontend.
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -35,7 +36,7 @@ from flask import Flask, Response, g, request, jsonify, send_from_directory
 from flask_cors import CORS
 
 from config.settings import settings
-from core import db, formatting, plagiarism
+from core import db, formatting, latex_import, plagiarism
 from config.sections import SECTIONS_BY_KEY
 from core.auth import require_auth, resolve_mode
 from core.llm_client import get_rewriter_client
@@ -501,6 +502,28 @@ def list_papers():
     return jsonify({'papers': db.list_papers(g.user_id)}), 200
 
 
+def _paper_detail(user_id, paper_id):
+    """Everything the workspace shows; raises db.PaperNotFound."""
+    bundle = db.load_paper_bundle(user_id, paper_id)
+    paper = db.get_paper_row(user_id, paper_id)
+    metadata = db.generation_metadata(user_id, paper_id)
+    try:
+        report = db.latest_plagiarism_report(user_id, paper_id)
+    except Exception as e:
+        logger.warning("Could not read plagiarism report for paper %s: %s", paper_id, e)
+        report = None
+    return {
+        'paper': {**bundle['paper'], **paper},
+        'authors': bundle['authors'],
+        'sections': [{k: s.get(k) for k in ('section_key', 'heading', 'display_order', 'content', 'status')}
+                     for s in bundle['sections']],
+        'references': bundle['references'],
+        'metadata': {k: v for k, v in metadata.items() if k not in ('literature', 'figures', 'latex_source')},
+        'figures': _figure_payload((metadata.get('figures') or {}).get('items')),
+        'report': report,
+    }
+
+
 @app.route('/papers/<paper_id>', methods=['GET'])
 @require_auth
 def get_paper(paper_id):
@@ -508,26 +531,127 @@ def get_paper(paper_id):
     if not _valid_paper_id(paper_id):
         return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
     try:
+        return jsonify(_paper_detail(g.user_id, paper_id)), 200
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+
+
+# ---------------------------------------------------------------- LaTeX editor
+
+LATEX_MAX_CHARS = 400_000
+
+
+def _latex_hash(bundle, figures, mode):
+    """Fingerprint of everything a paper's LaTeX source is made from."""
+    state = {
+        'mode': mode,
+        'title': bundle['paper'].get('title'),
+        'authors': [{k: a.get(k) for k in ('name', 'email', 'department', 'institution')}
+                    for a in bundle['authors'] or []],
+        'sections': {s['section_key']: s.get('content') or '' for s in bundle['sections'] or []},
+        'references': [{k: r.get(k) for k in ('position', 'raw_citation', 'title', 'authors', 'venue', 'year', 'doi',
+                                              'url', 'source')} for r in bundle['references'] or []],
+        'figures': [{k: it.get(k) for k in ('id', 'section_key', 'caption', 'table')} for it in figures or []],
+    }
+    return hashlib.sha256(json.dumps(state, sort_keys=True, default=str).encode('utf-8')).hexdigest()
+
+
+@app.route('/papers/<paper_id>/latex', methods=['GET'])
+@require_auth
+def get_latex_source(paper_id):
+    """
+    The paper's LaTeX source for the editor. ?mode=IEEE|SPRINGER (default: the paper's format).
+    The source last saved from the editor is returned while the paper is unchanged since (unless ?fresh=1)
+    (so the author's own layout, comments and macros stay); otherwise it is generated afresh.
+    Returns {latex, mode, source: "saved" | "generated"}.
+    """
+    if not _valid_paper_id(paper_id):
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    try:
         bundle = db.load_paper_bundle(g.user_id, paper_id)
-        paper = db.get_paper_row(g.user_id, paper_id)
         metadata = db.generation_metadata(g.user_id, paper_id)
     except db.PaperNotFound:
         return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    mode = str(request.args.get('mode') or bundle['paper'].get('formatting_mode') or 'IEEE').upper()
+    if mode not in PDF_MODES:
+        return jsonify({'error': 'InvalidRequest', 'message': f'mode must be one of {", ".join(PDF_MODES)}'}), 400
+    figures = (metadata.get('figures') or {}).get('items') or []
+    saved = metadata.get('latex_source') or {}
+    fresh = request.args.get('fresh', '').lower() in ('1', 'true', 'yes')
+    if not fresh and saved.get('source') and saved.get('mode') == mode and saved.get('hash') == _latex_hash(bundle, figures, mode):
+        return jsonify({'latex': saved['source'], 'mode': mode, 'source': 'saved'}), 200
+    rendered = formatting.get_template(mode).render(formatting.PaperBundle(**bundle, figures=figures))
+    return jsonify({'latex': rendered.latex, 'mode': mode, 'source': 'generated'}), 200
+
+
+@app.route('/papers/<paper_id>/latex', methods=['PUT'])
+@require_auth
+def save_latex_source(paper_id):
+    """
+    Apply an edited LaTeX source to the paper (core/latex_import.py): only the parts
+    that differ from what the stored paper renders to are changed.
+    Body: {"latex": "...", "mode"?: "IEEE" | "SPRINGER", "dry_run"?: true}
+    200 {changed, warnings: [{line, message, severity}], mode, paper}
+    422 {error, message, errors, warnings} when the source has errors; nothing is saved.
+    """
+    if not _valid_paper_id(paper_id):
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    body = request.get_json(silent=True) or {}
+    src = body.get('latex')
+    if not isinstance(src, str) or not src.strip() or len(src) > LATEX_MAX_CHARS:
+        return jsonify({'error': 'InvalidRequest',
+                        'message': f'latex must be a non-empty string under {LATEX_MAX_CHARS // 1000}k characters'}), 400
+    uid = g.user_id
     try:
-        report = db.latest_plagiarism_report(g.user_id, paper_id)
-    except Exception as e:
-        logger.warning("Could not read plagiarism report for paper %s: %s", paper_id, e)
-        report = None
-    return jsonify({
-        'paper': {**bundle['paper'], **paper},
-        'authors': bundle['authors'],
-        'sections': [{k: s.get(k) for k in ('section_key', 'heading', 'display_order', 'content', 'status')}
-                     for s in bundle['sections']],
-        'references': bundle['references'],
-        'metadata': {k: v for k, v in metadata.items() if k not in ('literature', 'figures')},
-        'figures': _figure_payload((metadata.get('figures') or {}).get('items')),
-        'report': report,
-    }), 200
+        bundle = db.load_paper_bundle(uid, paper_id)
+        metadata = db.generation_metadata(uid, paper_id)
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    current = str(bundle['paper'].get('formatting_mode') or 'IEEE').upper()
+    mode = str(body.get('mode') or current).upper()
+    mode = mode if mode in PDF_MODES else 'IEEE'
+    figures_meta = metadata.get('figures') or {}
+    try:
+        upd = latex_import.import_latex(bundle, figures_meta.get('items') or [], src, mode)
+    except latex_import.LatexError as e:
+        diags = [d.as_dict() for d in e.diagnostics]
+        errors = [d for d in diags if d['severity'] == 'error']
+        return jsonify({'error': 'LatexErrors',
+                        'message': f'{len(errors)} error{"s" if len(errors) != 1 else ""} in the source; nothing was saved.',
+                        'errors': errors, 'warnings': [d for d in diags if d['severity'] != 'error']}), 422
+    except Exception:
+        logger.exception("Reading the LaTeX source of paper %s failed", paper_id)
+        return jsonify({'error': 'ImportFailed', 'message': 'The LaTeX source could not be read.'}), 500
+
+    if body.get('dry_run'):
+        return jsonify({'changed': upd['changed'], 'warnings': upd['diagnostics'], 'mode': upd['mode']}), 200
+    try:
+        if upd['mode'] != current and upd['mode'] in PDF_MODES:
+            db.set_formatting_mode(uid, paper_id, upd['mode'])
+        if upd['title']:
+            db.set_paper_title(uid, paper_id, upd['title'][:500])
+        if upd['authors'] is not None:
+            db.upsert_paper_authors(uid, paper_id, upd['authors'])
+        if upd['references'] is not None:
+            db.replace_paper_references(uid, paper_id, upd['references'])
+        for key, text in upd['sections'].items():
+            db.update_section_content(uid, paper_id, key, text[:60000], status='edited')
+        patch = {}
+        if upd['figures'] is not None:
+            figures_meta = {**figures_meta, 'items': upd['figures']}
+            patch['figures'] = figures_meta
+        fresh = db.load_paper_bundle(uid, paper_id)
+        patch['latex_source'] = {'mode': upd['mode'], 'source': src,
+                                 'hash': _latex_hash(fresh, figures_meta.get('items') or [], upd['mode'])}
+        db.merge_generation_metadata(uid, paper_id, patch)
+        detail = _paper_detail(uid, paper_id)
+    except db.PaperNotFound:
+        return jsonify({'error': 'NotFound', 'message': 'Paper not found'}), 404
+    except ValueError as e:
+        return jsonify({'error': 'InvalidRequest', 'message': str(e)}), 400
+    logger.info("Paper %s: LaTeX edit changed %s", paper_id, ', '.join(upd['changed']) or 'nothing')
+    return jsonify({'changed': upd['changed'], 'warnings': upd['diagnostics'], 'mode': upd['mode'],
+                    'paper': detail}), 200
 
 
 PDF_MODES = ('IEEE', 'SPRINGER')

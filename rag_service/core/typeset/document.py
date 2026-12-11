@@ -1469,6 +1469,8 @@ def ieee_reference_markup(ref):
 def springer_reference_markup(ref):
     """Springer LNCS (splncs04): Surname, I., Surname, I.: Title. Venue Vol(No), pages (Year). DOI"""
     raw = _ref_parts(ref)
+    if ref.get('source') == 'manual':                # written by the author in the LaTeX editor
+        return esc(raw)
     names = [n.strip() for n in (ref.get('authors') or '').split(';') if n.strip()]
     authors = []
     for n in names[:6]:

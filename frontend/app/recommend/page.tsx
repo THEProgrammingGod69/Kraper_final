@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ArrowUpRight, Check, Compass, Lightbulb, Loader2, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Reveal from '@/components/fx/Reveal';
+import SkeletonCards from '@/components/fx/Skeleton';
 import { Counter, Input, Label, Textarea } from '@/components/ui/Field';
 import { api } from '@/lib/api';
 import { useEngine, needsSignIn } from '@/lib/engine';
@@ -93,13 +94,18 @@ function ActivityBars({ a }: { a: NonNullable<IdeaCheck['activity']> }) {
   );
 }
 
+const EASE = [0.16, 1, 0.3, 1] as const;
+
 function List({ icon, title, items, tone }: { icon: React.ReactNode; title: string; items: string[]; tone: string }) {
   if (!items.length) return null;
   return (
     <div className="surface rounded-2xl p-5">
       <p className={`flex items-center gap-2 text-[13px] font-medium ${tone}`}>{icon}{title}</p>
       <ul className="mt-3 space-y-2">
-        {items.map((t) => <li key={t} className="text-[13px] leading-relaxed text-lavender/70">{t}</li>)}
+        {items.map((t, i) => (
+          <motion.li key={t} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.35 + i * 0.06, duration: 0.4, ease: EASE }} className="text-[13px] leading-relaxed text-lavender/70">{t}</motion.li>
+        ))}
       </ul>
     </div>
   );
@@ -123,7 +129,8 @@ function Result({ r }: { r: IdeaCheck }) {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-[1.4fr_1fr]">
+      <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.55, ease: EASE }}
+        className="grid gap-4 md:grid-cols-[1.4fr_1fr]">
         <div className="surface rounded-2xl p-6">
           <p className="label-mono">Does similar work exist?</p>
           <p className="mt-2 font-display text-[24px] leading-tight text-white">{r.novelty.label}</p>
@@ -132,8 +139,10 @@ function Result({ r }: { r: IdeaCheck }) {
             {r.novelty.close_matches} close match{r.novelty.close_matches === 1 ? '' : 'es'} among {r.novelty.candidates_checked} papers checked
           </p>
           <div className="mt-5 space-y-2.5">
-            {r.similar.map((w) => (
-              <a key={w.title} href={w.url ?? undefined} target="_blank" rel="noreferrer"
+            {r.similar.map((w, i) => (
+              <motion.a key={w.title} href={w.url ?? undefined} target="_blank" rel="noreferrer"
+                initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 + Math.min(i, 8) * 0.05, duration: 0.45, ease: EASE }}
+                whileHover={{ x: 3 }}
                 className="group flex items-start gap-3 rounded-xl border hairline px-4 py-3 transition-colors hover:border-lavender/30 hover:bg-white/[0.02]">
                 <span className={`mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] ${(w.similarity ?? 0) >= 0.82 ? 'bg-copy/10 text-copy' : (w.similarity ?? 0) >= 0.7 ? 'bg-para/10 text-para' : 'bg-lavender/10 text-lavender'}`}>
                   {w.similarity !== null ? `${Math.round(w.similarity * 100)}%` : '—'}
@@ -144,8 +153,8 @@ function Result({ r }: { r: IdeaCheck }) {
                     {[w.year, w.venue, w.cited_by != null ? `${w.cited_by} citations` : null].filter(Boolean).join(' · ')}
                   </span>
                 </span>
-                {w.url && <ArrowUpRight className="h-4 w-4 shrink-0 text-lavender/40 group-hover:text-white" />}
-              </a>
+                {w.url && <ArrowUpRight className="h-4 w-4 shrink-0 text-lavender/40 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-white" />}
+              </motion.a>
             ))}
             {!r.similar.length && <p className="text-[13px] text-lavender/45">The literature search returned nothing for this idea.</p>}
           </div>
@@ -161,7 +170,7 @@ function Result({ r }: { r: IdeaCheck }) {
           <List icon={<TriangleAlert className="h-4 w-4" />} title="Risks" items={r.assessment?.risks ?? []} tone="text-para" />
           <List icon={<Compass className="h-4 w-4" />} title="How to stand apart" items={r.assessment?.differentiate ?? []} tone="text-lavender" />
         </div>
-      </div>
+      </motion.div>
       <p className="text-[11.5px] text-lavender/35">Novelty and topic activity are measured from OpenAlex/Crossref papers; impact, feasibility and clarity are the model&apos;s judgement given those papers.</p>
     </motion.div>
   );
@@ -222,7 +231,13 @@ export default function RecommendPage() {
 
       <div className="mt-10">
         {error && <p className="rounded-xl border border-copy/25 bg-copy/5 px-4 py-3 text-[13px] text-copy">{error}</p>}
-        {loading && <p className="flex items-center gap-2 font-mono text-[12px] text-lavender/50"><Loader2 className="h-3.5 w-3.5 animate-spin" />searching the literature and weighing the idea…</p>}
+        {loading && (
+          <>
+            <p className="flex items-center gap-2 font-mono text-[12px] text-lavender/50"><Loader2 className="h-3.5 w-3.5 animate-spin" />searching the literature and weighing the idea…</p>
+            <SkeletonCards count={1} lines={4} height={230} className="mt-5" />
+            <SkeletonCards count={2} lines={3} height={190} className="mt-4 grid gap-4 md:grid-cols-[1.4fr_1fr]" />
+          </>
+        )}
         <AnimatePresence mode="wait">{result && !loading && <Result key={result.title + result.overall} r={result} />}</AnimatePresence>
       </div>
     </div>

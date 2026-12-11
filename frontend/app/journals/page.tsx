@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ArrowUpRight, BookOpen, CalendarClock, Loader2, RefreshCw, Search, Unlock } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Reveal from '@/components/fx/Reveal';
+import SkeletonCards from '@/components/fx/Skeleton';
 import { api, wikicfpLink } from '@/lib/api';
 import { useDraft } from '@/lib/draft';
 import { useEngine, needsSignIn } from '@/lib/engine';
@@ -22,7 +23,8 @@ function daysUntil(iso: string | null) {
 function JournalCard({ j, i }: { j: Journal; i: number }) {
   return (
     <motion.article initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i * 0.03, 0.5), duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-      className="surface group grid gap-5 rounded-2xl p-6 md:grid-cols-[1fr_auto]">
+      whileHover={{ y: -3, transition: { duration: 0.25, ease: [0.16, 1, 0.3, 1] } }}
+      className="surface group grid gap-5 rounded-2xl p-6 transition-[border-color,box-shadow] duration-300 hover:border-lavender/20 hover:shadow-[0_24px_60px_-30px_rgba(129,118,175,0.55)] md:grid-cols-[1fr_auto]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           {j.open_access && <span className="flex items-center gap-1 rounded-md bg-orig/10 px-2 py-0.5 font-mono text-[10.5px] text-orig"><Unlock className="h-3 w-3" />open access</span>}
@@ -112,7 +114,12 @@ export default function JournalsPage() {
 
       <div className="mt-12">
         {error && <p className="rounded-xl border border-copy/25 bg-copy/5 px-4 py-3 text-[13px] text-copy">{error}</p>}
-        {loading && !result && <p className="flex items-center gap-2 font-mono text-[12px] text-lavender/50"><Loader2 className="h-3.5 w-3.5 animate-spin" />searching journal directories…</p>}
+        {loading && !result && (
+          <>
+            <p className="flex items-center gap-2 font-mono text-[12px] text-lavender/50"><Loader2 className="h-3.5 w-3.5 animate-spin" />searching journal directories…</p>
+            <SkeletonCards count={3} className="mt-6 space-y-4" />
+          </>
+        )}
         <AnimatePresence mode="wait">
           {result && (
             <motion.div key={result.q} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-10">

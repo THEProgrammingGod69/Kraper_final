@@ -1,5 +1,6 @@
 'use client';
 
+import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { api, type TypesetReport } from '@/lib/api';
@@ -49,9 +50,16 @@ export default function TypesetView({ id, mode, revision }: { id: string; mode: 
         </div>
       ) : null}
       <div className="relative h-[calc(100vh-13rem)] min-h-[560px] overflow-hidden rounded-[6px] bg-[#525659] shadow-[0_40px_120px_-40px_rgba(0,0,0,0.75),0_0_0_1px_rgba(255,255,255,0.06)]">
-        {url && !error && <iframe key={url} src={`${url}#view=FitH`} title={`Typeset paper (${mode})`} className="h-full w-full border-0" />}
+        <AnimatePresence>
+          {url && !error && (
+            <motion.iframe key={url} src={`${url}#view=FitH`} title={`Typeset paper (${mode})`} className="absolute inset-0 h-full w-full border-0"
+              initial={{ opacity: 0, scale: 0.99 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} />
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
         {(loading || error) && (
-          <div className="absolute inset-0 grid place-items-center bg-ink-900/70 backdrop-blur-sm">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}
+            className="absolute inset-0 z-10 grid place-items-center bg-ink-900/70 backdrop-blur-sm">
             {error ? (
               <div className="max-w-sm text-center">
                 <p className="text-[14px] text-white">Could not typeset the paper</p>
@@ -61,8 +69,9 @@ export default function TypesetView({ id, mode, revision }: { id: string; mode: 
             ) : (
               <p className="flex items-center gap-2 font-mono text-[12px] text-lavender/70"><Loader2 className="h-4 w-4 animate-spin" />typesetting {mode === 'IEEE' ? 'IEEE' : 'Springer LNCS'}…</p>
             )}
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
     </div>
   );

@@ -22,7 +22,7 @@ function normaliseBase(raw?: string) {
 export const API_BASE = normaliseBase(process.env.NEXT_PUBLIC_API_URL);
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public code?: string) {
+  constructor(public status: number, message: string, public code?: string, public data?: unknown) {
     super(message);
   }
 }
@@ -82,7 +82,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts: Re
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!res.ok) {
       const d = (data || {}) as { message?: string; error?: string };
-      throw new ApiError(res.status, d.message || d.error || `Request failed (${res.status})`, d.error);
+      throw new ApiError(res.status, d.message || d.error || `Request failed (${res.status})`, d.error, data);
     }
     return data as T;
   } catch (e) {
@@ -111,6 +111,13 @@ async function blob(path: string, signal?: AbortSignal): Promise<{ blob: Blob; h
 }
 
 export type TypesetReport = { pages: number; warnings: string[] };
+
+/** A problem the server found in an edited LaTeX source (core/latex_import.py). */
+export type LatexDiagnostic = { line: number; message: string; severity: 'error' | 'warning' };
+export type LatexSource = { latex: string; mode: FormattingMode; source: 'saved' | 'generated' };
+export type LatexSave = { changed: string[]; warnings: LatexDiagnostic[]; mode: FormattingMode; paper?: PaperDetail };
+/** The body of a 422 from PUT /papers/<id>/latex: nothing was saved. */
+export type LatexRefusal = { message: string; errors: LatexDiagnostic[]; warnings: LatexDiagnostic[] };
 
 export type StreamEvent = { event: string; data: any };
 
@@ -199,6 +206,12 @@ export const api = {
     try { report = JSON.parse(h.get('X-Typeset-Report') || 'null'); } catch { /* header missing */ }
     return { blob: b, report };
   },
+  /** The paper's LaTeX source for the editor; `fresh` ignores the source last saved from the editor. */
+  latex: (id: string, mode: FormattingMode, fresh = false) =>
+    request<LatexSource>('GET', `/papers/${id}/latex?mode=${mode}${fresh ? '&fresh=1' : ''}`),
+  /** Apply an edited LaTeX source to the paper; `dryRun` only checks it. A 422 ApiError carries a LatexRefusal. */
+  saveLatex: (id: string, latex: string, mode: FormattingMode, dryRun = false, signal?: AbortSignal) =>
+    request<LatexSave>('PUT', `/papers/${id}/latex`, { latex, mode, dry_run: dryRun }, { signal, timeoutMs: 60_000 }),
   check: (id: string) => request<Report>('POST', `/papers/${id}/plagiarism`, {}),
   conferences: (domain: string, refresh = false) =>
     request<{ status: string; data: Conference[]; count: number; message?: string }>('POST', '/conferences', { domain, refresh }),

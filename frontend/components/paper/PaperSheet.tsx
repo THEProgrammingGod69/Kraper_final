@@ -2,7 +2,8 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, PencilLine, X } from 'lucide-react';
+import { PencilLine } from 'lucide-react';
+import MarkupEditor from '@/components/paper/MarkupEditor';
 import { numberFloats } from '@/lib/figures';
 import { renderSection, type FloatCtx, type Mark } from '@/lib/render';
 import { SECTIONS, romanFor, VERDICT_LABEL, isCopy, isFlagged } from '@/lib/sections';
@@ -96,27 +97,18 @@ function SectionBlock({ paper, s, layers, onSave, ctx }: {
       {heading}
       <div className={`pointer-events-none absolute top-0 z-10 opacity-0 ${ieee ? 'right-0' : '-right-3 translate-x-full'} transition-opacity group-hover/sec:pointer-events-auto group-hover/sec:opacity-100 print:hidden`}>
         {!editing && (
-          <button onClick={() => { setText(s.content ?? ''); setEditing(true); }} className="grid h-8 w-8 place-items-center rounded-lg bg-ink-800 text-lavender shadow-lg ring-1 ring-white/10 hover:text-white" title={`Edit ${s.heading}`}>
+          <motion.button whileHover={{ scale: 1.08, rotate: -4 }} whileTap={{ scale: 0.92 }}
+            onClick={() => { setText(s.content ?? ''); setEditing(true); }} className="grid h-8 w-8 place-items-center rounded-lg bg-ink-800 text-lavender shadow-lg ring-1 ring-white/10 hover:text-white" title={`Edit ${s.heading}`}>
             <PencilLine className="h-3.5 w-3.5" />
-          </button>
+          </motion.button>
         )}
       </div>
       <AnimatePresence mode="wait" initial={false}>
         {editing ? (
-          <motion.div key="edit" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="print:hidden">
-            <textarea
-              value={text} onChange={(e) => setText(e.target.value)} autoFocus spellCheck
-              className="min-h-[220px] w-full resize-y rounded-lg border border-[#8176AF]/40 bg-white p-4 font-read text-[15px] leading-relaxed text-[#1d1a27] outline-none focus:border-[#8176AF] focus:ring-4 focus:ring-[#8176AF]/15"
-              style={{ height: Math.min(720, Math.max(220, text.split('\n').length * 26 + text.length / 3)) }}
-            />
-            <div className="mt-2 flex items-center justify-between font-sans">
-              <span className="text-[12px] text-[#6a6380]">{text.trim().split(/\s+/).filter(Boolean).length} words · **bold**, $math$, [n] citations, - lists, [[ref:fig1]] figure refs</span>
-              <span className="flex gap-2">
-                {err && <span className="self-center text-[12px] text-[#c2474a]">{err}</span>}
-                <button onClick={() => setEditing(false)} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] text-[#4a4360] hover:bg-black/5"><X className="h-3.5 w-3.5" />Cancel</button>
-                <button onClick={save} disabled={saving} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#302C42] px-3 text-[13px] text-white hover:bg-[#211E2E] disabled:opacity-60"><Check className="h-3.5 w-3.5" />{saving ? 'Saving…' : 'Save'}</button>
-              </span>
-            </div>
+          <motion.div key="edit" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }} className="print:hidden">
+            <MarkupEditor value={text} onChange={setText} onSave={save} onCancel={() => setEditing(false)} saving={saving} err={err}
+              sectionKey={s.section_key} ctx={ctx} references={paper.references} />
           </motion.div>
         ) : isAbstract ? (
           ieee ? (
@@ -211,7 +203,7 @@ export default function PaperSheet({ paper, layers, onSave }: {
           <h3 className="mb-3 mt-10 text-center font-read text-[13.5px] font-semibold uppercase tracking-[0.14em] text-[#2c2740]">References</h3>
           <ol className={`!ml-0 !list-none space-y-1.5 leading-snug ${ieee ? 'text-[12px]' : 'text-[13.5px]'}`}>
             {paper.references.map((r) => (
-              <li key={r.position} className="grid grid-cols-[2.2em_1fr]"><span className="text-[#5f5490]">[{r.position}]</span><span>{r.raw_citation}</span></li>
+              <li key={r.position} className="grid grid-cols-[2.2em_1fr]"><span className="text-[#5f5490]">[{r.position}]</span><span>{(r.raw_citation ?? '').replace(/^\s*\[\d+\]\s*/, '')}</span></li>
             ))}
           </ol>
         </section>

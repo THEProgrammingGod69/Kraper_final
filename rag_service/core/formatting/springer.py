@@ -11,7 +11,7 @@ booktabs.
 
 from .ieee import IEEETemplate
 from .latex import cite_key, escape, text_line
-from .refstyle import initials, springer_fields
+from .refstyle import citation_text, initials, springer_fields
 
 PREAMBLE = r"""\documentclass[runningheads]{llncs}
 \usepackage[T1]{fontenc}
@@ -69,6 +69,8 @@ class SpringerTemplate(IEEETemplate):
 
     @staticmethod
     def bibitem(ref):
+        if ref.get('source') == 'manual':           # written by the author in the LaTeX editor: as written
+            return f"\\bibitem{{{cite_key(ref['position'])}}} {text_line(citation_text(ref))}"
         f = springer_fields(ref)
         out = ''
         if f['authors']:

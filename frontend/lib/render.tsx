@@ -11,9 +11,9 @@ export type FloatCtx = { items: Map<string, FigureItem>; numbers: Numbers; mode:
 /** A highlighted character range in a section's raw text. */
 export type Mark = { start: number; end: number; kind: 'copy' | 'para' | 'rewrite'; title?: string; id?: string };
 
-type Token = { start: number; end: number; kind: 'text' | 'bold' | 'math' | 'cite' | 'ref'; text: string; textStart: number };
+type Token = { start: number; end: number; kind: 'text' | 'bold' | 'italic' | 'code' | 'math' | 'cite' | 'ref'; text: string; textStart: number };
 
-const INLINE = /\*\*(.+?)\*\*|\$\$(.+?)\$\$|\$([^$\n]+?)\$|\[\[ref:([a-z][a-z0-9_]{0,23})\]\]|\[\d{1,3}(?:\s*[,–—-]\s*\d{1,3})*\]/g;
+const INLINE = /\*\*(.+?)\*\*|\$\$(.+?)\$\$|\$([^$\n]+?)\$|\[\[ref:([a-z][a-z0-9_]{0,23})\]\]|(?<![*\w])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![*\w])|`([^`\n]+)`|\[\d{1,3}(?:\s*[,–—-]\s*\d{1,3})*\]/g;
 
 function tokenize(text: string, offset: number): Token[] {
   const out: Token[] = [];
@@ -24,6 +24,8 @@ function tokenize(text: string, offset: number): Token[] {
     if (m[1] !== undefined) out.push({ start: offset + i, end: offset + i + m[0].length, kind: 'bold', text: m[1], textStart: offset + i + 2 });
     else if (m[2] !== undefined || m[3] !== undefined) out.push({ start: offset + i, end: offset + i + m[0].length, kind: 'math', text: m[2] ?? m[3], textStart: offset + i });
     else if (m[4] !== undefined) out.push({ start: offset + i, end: offset + i + m[0].length, kind: 'ref', text: m[4], textStart: offset + i });
+    else if (m[5] !== undefined) out.push({ start: offset + i, end: offset + i + m[0].length, kind: 'italic', text: m[5], textStart: offset + i + 1 });
+    else if (m[6] !== undefined) out.push({ start: offset + i, end: offset + i + m[0].length, kind: 'code', text: m[6], textStart: offset + i + 1 });
     else out.push({ start: offset + i, end: offset + i + m[0].length, kind: 'cite', text: m[0], textStart: offset + i });
     last = i + m[0].length;
   }
@@ -66,6 +68,10 @@ function inline(content: string, start: number, end: number, marks: Mark[], keyB
       nodes.push(<span key={`${keyBase}-${k++}`} className={`cite ${m ? markClass(m.kind) : ''}`} title={m?.title}>{tok.text}</span>);
       continue;
     }
+    if (tok.kind === 'code') {
+      nodes.push(<code key={`${keyBase}-${k++}`} className="rounded bg-black/[0.05] px-1 font-mono text-[0.86em]">{tok.text}</code>);
+      continue;
+    }
     // Split text / bold tokens at mark boundaries (positions in visible text).
     const visStart = tok.textStart, visEnd = tok.textStart + tok.text.length;
     const cuts = new Set([visStart, visEnd]);
@@ -79,7 +85,7 @@ function inline(content: string, start: number, end: number, marks: Mark[], keyB
       const piece = tok.text.slice(a - visStart, b - visStart);
       if (!piece) continue;
       const m = marks.find((mk) => mk.start <= a && mk.end >= b);
-      const el = tok.kind === 'bold' ? <strong>{piece}</strong> : piece;
+      const el = tok.kind === 'bold' ? <strong>{piece}</strong> : tok.kind === 'italic' ? <em>{piece}</em> : piece;
       nodes.push(m
         ? <span key={`${keyBase}-${k++}`} className={markClass(m.kind)} title={m.title} data-mark={m.id}>{el}</span>
         : <span key={`${keyBase}-${k++}`}>{el}</span>);

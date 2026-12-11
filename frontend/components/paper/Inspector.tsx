@@ -1,6 +1,6 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useState } from 'react';
 import { ArrowRight, Download, FileCode2, FileText, FileType2, Printer, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
 import { Bar, ScoreRing } from '@/components/ui/Score';
@@ -34,11 +34,16 @@ export default function Inspector({ paper, mode, tab, setTab, busy, onDeplag, on
           </button>
         ))}
       </div>
-      <div className="flex-1 overflow-y-auto p-5">
-        {tab === 'originality' && <OriginalityPanel paper={paper} busy={busy} onDeplag={onDeplag} onCheck={onCheck} onJump={onJump} />}
-        {tab === 'rewrites' && <RewritesPanel changes={dep?.changes ?? []} onJump={onJump} model={dep?.model.model} />}
-        {tab === 'sources' && <SourcesPanel paper={paper} />}
-        {tab === 'export' && <ExportPanel onExport={onExport} mode={mode} />}
+      <div className="flex-1 overflow-y-auto overflow-x-hidden p-5">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={tab} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }}
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}>
+            {tab === 'originality' && <OriginalityPanel paper={paper} busy={busy} onDeplag={onDeplag} onCheck={onCheck} onJump={onJump} />}
+            {tab === 'rewrites' && <RewritesPanel changes={dep?.changes ?? []} onJump={onJump} model={dep?.model.model} />}
+            {tab === 'sources' && <SourcesPanel paper={paper} />}
+            {tab === 'export' && <ExportPanel onExport={onExport} mode={mode} />}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );

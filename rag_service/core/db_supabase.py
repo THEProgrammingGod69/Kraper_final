@@ -348,6 +348,13 @@ def set_formatting_mode(user_id, paper_id, mode):
     _update_paper(user_id, paper_id, {'formatting_mode': mode})
 
 
+def set_paper_title(user_id, paper_id, title):
+    title = (title or '').strip()
+    if not title or len(title) > 500:
+        raise ValueError('title must be 1-500 characters')
+    _update_paper(user_id, paper_id, {'title': title})
+
+
 def set_generation_metadata(user_id, paper_id, metadata):
     if not isinstance(metadata, dict):
         raise ValueError('metadata must be a dict (generation_metadata is a JSON object)')

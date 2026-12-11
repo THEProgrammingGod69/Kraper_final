@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Reveal from '@/components/fx/Reveal';
+import SkeletonCards from '@/components/fx/Skeleton';
 import Spotlight from '@/components/fx/Spotlight';
 import { api } from '@/lib/api';
 import { useEngine, needsSignIn } from '@/lib/engine';
@@ -87,7 +88,7 @@ export default function LibraryPage() {
 
       {!signIn && papers === null && !error && (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {[0, 1, 2].map((i) => <div key={i} className="surface h-[210px] animate-pulse rounded-2xl" style={{ animationDelay: `${i * 120}ms` }} />)}
+          <SkeletonCards count={3} lines={3} height={210} className="contents" />
           <p className="col-span-full flex items-center gap-2 font-mono text-[12px] text-lavender/45"><Loader2 className="h-3.5 w-3.5 animate-spin" />{status === 'online' ? 'loading…' : 'waiting for the research engine…'}</p>
         </div>
       )}
@@ -107,7 +108,8 @@ export default function LibraryPage() {
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <AnimatePresence>
             {shown.map((p, i) => (
-              <motion.div key={p.id} layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ delay: Math.min(i * 0.04, 0.4), ease: [0.16, 1, 0.3, 1], duration: 0.6 }}>
+              <motion.div key={p.id} layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ delay: Math.min(i * 0.04, 0.4), ease: [0.16, 1, 0.3, 1], duration: 0.6 }}
+                whileHover={{ y: -4, transition: { duration: 0.25, ease: [0.16, 1, 0.3, 1] } }} whileTap={{ scale: 0.99 }}>
                 <Spotlight className="surface group relative h-full rounded-2xl">
                   <Link href={`/paper/?id=${p.id}`} className="flex h-full flex-col p-6">
                     <div className="mb-5 flex items-center justify-between gap-3">

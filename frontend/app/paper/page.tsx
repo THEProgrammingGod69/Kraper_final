@@ -1,10 +1,11 @@
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useScroll, useSpring } from 'framer-motion';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, FileText, Loader2, PenLine, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, Braces, Eye, EyeOff, FileText, Loader2, PenLine, Sparkles, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Inspector, { type Tab } from '@/components/paper/Inspector';
 import PaperSheet, { type Layers, floatCtx, marksFor, modeOf, sectionNumber } from '@/components/paper/PaperSheet';
@@ -15,8 +16,25 @@ import { useEngine } from '@/lib/engine';
 import { exportDocx, exportLatex, exportMarkdown, exportPdf } from '@/lib/export';
 import { FORMATS, type FormattingMode, type PaperDetail } from '@/lib/types';
 
+/** The editor bundle (CodeMirror) loads only when the LaTeX view is opened. */
+const LatexWorkbench = dynamic(() => import('@/components/paper/LatexWorkbench'), {
+  ssr: false,
+  loading: () => (
+    <div className="grid h-[60vh] place-items-center">
+      <p className="flex items-center gap-2 font-mono text-[12px] text-lavender/60"><Loader2 className="h-4 w-4 animate-spin" />opening the LaTeX editor…</p>
+    </div>
+  ),
+});
+
+type View = 'review' | 'typeset' | 'latex';
+const VIEWS = [['review', 'Review', PenLine], ['latex', 'LaTeX', Braces], ['typeset', 'Typeset PDF', FileText]] as const;
+const viewFrom = (v: string | null): View => (v === 'latex' || v === 'typeset' ? v : 'review');
+
 function Toast({ msg, tone, onClose }: { msg: string; tone: 'ok' | 'err'; onClose: () => void }) {
-  useEffect(() => { const t = setTimeout(onClose, 5200); return () => clearTimeout(t); }, [onClose]);
+  // The parent passes a new onClose on every render; keep the timer tied to the message instead.
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => { const t = setTimeout(() => close.current(), 5200); return () => clearTimeout(t); }, [msg]);
   return (
     <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 16 }}
       className={`fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border px-4 py-3 text-[13px] shadow-2xl backdrop-blur-xl ${tone === 'ok' ? 'border-orig/25 bg-ink-850/90 text-white' : 'border-copy/30 bg-ink-850/90 text-copy'}`}>
@@ -66,9 +84,15 @@ function Workspace() {
   const [run, setRun] = useState<RunState | null>(null);
   const [toast, setToast] = useState<{ msg: string; tone: 'ok' | 'err' } | null>(null);
   const [active, setActive] = useState<string>('abstract');
-  const [view, setView] = useState<'review' | 'typeset'>('review');
+  const [view, setViewState] = useState<View>(() => viewFrom(params.get('view')));
+  const setView = (v: View) => {
+    setViewState(v);
+    if (id) window.history.replaceState(null, '', `/paper/?id=${id}${v === 'review' ? '' : `&view=${v}`}`);
+  };
   const [switching, setSwitching] = useState(false);
   const abort = useRef<AbortController | null>(null);
+  const { scrollYProgress } = useScroll();
+  const progress = useSpring(scrollYProgress, { stiffness: 220, damping: 32, restDelta: 0.001 });
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -89,7 +113,7 @@ function Workspace() {
     }, { rootMargin: '-20% 0px -65% 0px' });
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
-  }, [paper]);
+  }, [paper, view]);
 
   const jump = (key: string) => document.getElementById(`sec-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -191,21 +215,22 @@ function Workspace() {
     <div className="pt-16">
       {/* toolbar */}
       <div className="sticky top-16 z-30 border-b hairline bg-ink-900/80 backdrop-blur-xl print:hidden">
-        <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-4 px-4 md:px-6">
+        <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-2 px-3 sm:gap-4 md:px-6">
           <button onClick={() => router.push('/library/')} className="grid h-8 w-8 place-items-center rounded-lg text-lavender/60 hover:bg-white/[0.04] hover:text-white" title="Library"><ArrowLeft className="h-4 w-4" /></button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[14px] text-white">{paper.paper.title}</p>
-            <p className="font-mono text-[10.5px] text-lavender/40">
+            <p className="hidden truncate font-mono text-[10.5px] text-lavender/40 sm:block">
               {words.toLocaleString()} words · {paper.references.length} refs
               {floatCount.figures + floatCount.tables > 0 ? ` · ${floatCount.figures} fig · ${floatCount.tables} tab` : ''}
               {paper.metadata.model ? ` · ${paper.metadata.model}` : ''}
             </p>
           </div>
           <div className="flex items-center gap-1 rounded-xl border hairline p-1" role="tablist" aria-label="View">
-            {([['review', 'Review', PenLine], ['typeset', 'Typeset PDF', FileText]] as const).map(([k, label, Icon]) => (
-              <button key={k} role="tab" aria-selected={view === k} onClick={() => setView(k)}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] transition-colors ${view === k ? 'bg-white/[0.08] text-white' : 'text-lavender/50 hover:text-white'}`}>
-                <Icon className="h-3 w-3" />{label}
+            {VIEWS.map(([k, label, Icon]) => (
+              <button key={k} role="tab" aria-selected={view === k} aria-label={label} title={label} onClick={() => setView(k)}
+                className={`relative flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] transition-colors ${view === k ? 'text-white' : 'text-lavender/50 hover:text-white'}`}>
+                {view === k && <motion.span layoutId="paper-view-pill" className="absolute inset-0 rounded-lg bg-white/[0.09] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" transition={{ type: 'spring', stiffness: 480, damping: 36 }} />}
+                <Icon className="relative h-3 w-3" /><span className="relative hidden sm:inline">{label}</span>
               </button>
             ))}
           </div>
@@ -226,11 +251,26 @@ function Workspace() {
               </button>
             ))}
           </div>
-          <Button size="sm" onClick={deplag} loading={busy === 'deplag'} disabled={!!busy}><Sparkles className="h-3.5 w-3.5" />Run Model II</Button>
+          <Button size="sm" onClick={deplag} loading={busy === 'deplag'} disabled={!!busy} aria-label="Run Model II" title="Run Model II"><Sparkles className="h-3.5 w-3.5" /><span className="hidden sm:inline">Run Model II</span></Button>
         </div>
+        {view === 'review' && (
+          <motion.div aria-hidden style={{ scaleX: progress }}
+            className="absolute inset-x-0 -bottom-px h-[2px] origin-left bg-gradient-to-r from-violet via-lavender to-orig/80" />
+        )}
       </div>
 
-      <div className="mx-auto grid max-w-[1680px] gap-6 px-4 py-8 md:px-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[190px_minmax(0,1fr)_380px] 2xl:grid-cols-[210px_minmax(0,1fr)_420px]">
+      <AnimatePresence mode="wait" initial={false}>
+      {view === 'latex' ? (
+        <motion.div key="latex" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }} className="mx-auto max-w-[1680px] px-4 py-5 md:px-6">
+          <LatexWorkbench id={id} paper={paper} mode={mode}
+            onSaved={(detail) => setPaper(detail)}
+            onToast={(msg, tone) => setToast({ msg, tone })} />
+        </motion.div>
+      ) : (
+      <motion.div key="workspace" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
+        transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+        className="mx-auto grid max-w-[1680px] gap-6 px-4 py-8 md:px-6 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[190px_minmax(0,1fr)_380px] 2xl:grid-cols-[210px_minmax(0,1fr)_420px]">
         {/* outline */}
         <nav className="sticky top-[8.5rem] hidden h-[calc(100vh-10rem)] overflow-y-auto xl:block print:hidden">
           <p className="label-mono mb-4 px-2">Outline</p>
@@ -255,14 +295,18 @@ function Workspace() {
 
         {/* paper */}
         <div className="min-w-0">
-          {view === 'review' ? (
-            <>
-              <PaperSheet paper={paper} layers={layers} onSave={save} />
-              <p className="mt-6 text-center font-mono text-[10.5px] text-lavender/30 print:hidden">hover a section to edit it · hover a highlight to see its source · Typeset PDF shows the final {FORMATS.find((f) => f.id === mode)?.label} layout</p>
-            </>
-          ) : (
-            <TypesetView id={id} mode={mode} revision={paper.sections} />
-          )}
+          <AnimatePresence mode="wait" initial={false}>
+            {view === 'review' ? (
+              <motion.div key="review" initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.985 }} transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}>
+                <PaperSheet paper={paper} layers={layers} onSave={save} />
+                <p className="mt-6 text-center font-mono text-[10.5px] text-lavender/30 print:hidden">hover a section to edit it · LaTeX edits the whole source · Typeset PDF shows the final {FORMATS.find((f) => f.id === mode)?.label} layout</p>
+              </motion.div>
+            ) : (
+              <motion.div key="typeset" initial={{ opacity: 0, scale: 0.985 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.985 }} transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}>
+                <TypesetView id={id} mode={mode} revision={paper} />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* inspector */}
@@ -279,7 +323,9 @@ function Workspace() {
             )}
           </div>
         </aside>
-      </div>
+      </motion.div>
+      )}
+      </AnimatePresence>
 
       <AnimatePresence>{toast && <Toast {...toast} onClose={() => setToast(null)} />}</AnimatePresence>
     </div>
